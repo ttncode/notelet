@@ -1,35 +1,65 @@
+# Tag v1.2.3 -> test, build the signed NSIS installer and latest.json, attach SHA256SUMS.txt
+# and provenance, all on a DRAFT release. Publish the draft by hand after installing it.
+# Updaters only see the release once it is published: releases/latest skips drafts.
 name: Release
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+
+permissions: {}
+
+concurrency:
+  group: release-${{ github.ref_name }}
 
 jobs:
-  windows:
+  build:
     runs-on: windows-latest
     permissions:
       contents: write
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag matches every version file
+        run: bash scripts/bump-version.sh --check "$GITHUB_REF_NAME"
+
+      - name: Refuse a release the installed apps could never update from
+        run: |
+          if ! jq -e '.plugins.updater.pubkey | length > 40' desktop/tauri.conf.json >/dev/null; then
+            echo "::error::desktop/tauri.conf.json has no updater pubkey"
+            exit 1
+          fi
+
+      - name: Write release notes from CHANGELOG.md
+        run: |
+          {
+            bash scripts/changelog-section.sh "$GITHUB_REF_NAME"
+            printf '\n## Install\n\nDownload `Notelet_%s_x64-setup.exe` below and run it. Already installed? Use **Check for updates** in the tray menu.\n' "${GITHUB_REF_NAME#v}"
+          } > "$RUNNER_TEMP/notes.md"
+          { echo "NOTES_BODY<<__NOTES_END__"; cat "$RUNNER_TEMP/notes.md"; echo "__NOTES_END__"; } >> "$GITHUB_ENV"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - name: Refuse to release without the updater public key
-        shell: bash
-        run: |
-          if grep -q SET_IN_RELEASE_SETUP desktop/tauri.conf.json; then
-            echo "::error::desktop/tauri.conf.json still has the placeholder updater pubkey; installs from this release could never update."
-            exit 1
-          fi
-      - run: npm test
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: desktop
+
+      - run: npm ci
+      - run: npm test
       - run: cargo test --manifest-path desktop/Cargo.toml
-      - uses: tauri-apps/tauri-action@v0
+
+      - name: Build and upload to a draft release
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
@@ -37,7 +67,33 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Notelet ${{ github.ref_name }}
-          releaseBody: See the README for install and update steps.
-          releaseDraft: false
-          includeUpdaterJson: true
+          releaseBody: ${{ env.NOTES_BODY }}
+          releaseDraft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          uploadUpdaterJson: true
           tauriScript: npx tauri
+
+  checksums:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Download the draft's assets
+        run: gh release download "$GITHUB_REF_NAME" --dir dist --skip-existing
+
+      - name: Write SHA256SUMS.txt
+        working-directory: dist
+        run: sha256sum -- * > SHA256SUMS.txt
+
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Attach SHA256SUMS.txt
+        run: gh release upload "$GITHUB_REF_NAME" dist/SHA256SUMS.txt --clobber

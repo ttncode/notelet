@@ -76,11 +76,25 @@ Notelet is an independent project and is not affiliated with or endorsed by Appl
 2. Run it. Windows may warn about an unknown publisher the first time, because the installer is not code-signed: click **More info**, then **Run anyway**. It installs for your account only, so no admin rights are needed.
 3. Notelet opens, adds an icon to the system tray and starts with Windows from then on.
 
-Closing the window (X) only hides it; click the tray icon to bring it back. To quit, right-click the tray icon → **Quit**. Turn off **Start with Windows** in the same menu if you don't want it at login. The window remembers its size and place; `Alt+Enter` or the ⤢ button maximizes and restores it.
+Closing the window (X) only hides it; click the tray icon to bring it back. To quit, right-click the tray icon → **Quit Notelet**. Turn off **Start with Windows** in the same menu if you don't want it at login. The window remembers its size and place; `Alt+Enter` or the ⤢ button maximizes and restores it.
 
 ## Update
 
-Right-click the tray icon → **Check for updates**. If there is a new version, Notelet asks first, then installs it and reopens. Nothing is lost: any change you are typing is saved first.
+Notelet checks for a new version once a day. When one is ready, the tray menu shows **Restart to update to X.Y.Z**; click it and Notelet saves what you are typing, installs the update and reopens.
+
+To check now, right-click the tray icon → **Check for updates**. Notelet tells you it is up to date, or asks before installing the new version. If the check fails, the message says why; download the installer from [Releases](https://github.com/ttncode/notelet/releases/latest) and run it over the installed app instead. Your notes are kept.
+
+Installed Notelet before 30 November 2026 (versions 0.1.0 to 0.11.1 of the earlier numbering)? Those builds do not offer the new 0.1.0 as an update. Run the 0.1.0 installer once by hand; your notes are kept.
+
+## Uninstall
+
+Settings → Apps → Installed apps → **Notelet** → Uninstall. Your notes stay in `%APPDATA%\com.ttncode.notelet\`; delete that folder too to remove them for good. Export a backup first if you might want them later.
+
+## Support
+
+- Something broken? [Report a bug](https://github.com/ttncode/notelet/issues/new?template=bug_report.yml), or use **Help → Report a bug** in the tray menu, which fills in your version.
+- An idea? [Request a feature](https://github.com/ttncode/notelet/issues/new?template=feature_request.yml).
+- A security problem? Report it privately as described in [SECURITY.md](SECURITY.md).
 
 ## Back up and restore
 
@@ -143,7 +157,7 @@ npm run tauri dev         # run the app (Windows, with Rust and the MSVC build t
 
 The UI lives in `app/` (HTML, CSS and plain ES modules, no build step) and runs inside the Tauri shell in `desktop/`. CI on Windows runs the unit tests, `cargo test`, clippy, a release build and end-to-end tests that press every shortcut in the built app. Working in WSL, where the Windows toolchain is not available, push a branch and let CI build it.
 
-Pushing a `v*` tag builds the installer, signs the update, and publishes the release with the `latest.json` the app checks.
+Releasing is described in [RELEASING.md](RELEASING.md).
 
 ## License
 
