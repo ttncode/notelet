@@ -7,7 +7,7 @@ import { History } from "./history.js";
 import { matchHotkey } from "./hotkeys.js";
 import {
   ABOVE, BELOW, duplicateLine, endingInsideText, indentCodeLines, indentText, insertLine, lineOf, moveLines, nextLine, outdentCodeLines, outdentText, previousLine, removeLine,
-  selectedLines, withoutNextLineStart,
+  pointInCodeLines, selectedLines, splitCodeLines, withoutNextLineStart,
 } from "./lines.js";
 import {
   blockTagForShortcut, checkboxForShortcut, clearItemState, endsWithTwoEmptyLines, itemCreatedBySplit, liftListOutOfParagraph, listKindForShortcut, removeTwoEmptyLines,
@@ -34,6 +34,7 @@ const LINE_DIRECTIONS = {
   moveLineUp: ABOVE, moveLineDown: BELOW, duplicateLineUp: ABOVE, duplicateLineDown: BELOW, insertLineAbove: ABOVE, insertLineBelow: BELOW,
 };
 const INDENT_ACTIONS = { indentLine: "indent", outdentLine: "outdent" };
+const LINE_ACTIONS = new Set([...Object.keys(LINE_DIRECTIONS), ...Object.keys(INDENT_ACTIONS), "selectLine"]);
 const EDITOR_ACTIONS = new Set([
   ...Object.keys(BLOCK_ACTIONS), ...Object.keys(INLINE_ACTIONS), ...LIST_ACTIONS, ...Object.keys(LINE_DIRECTIONS), ...Object.keys(INDENT_ACTIONS),
   "toggleCheck", "selectLine", "changeCase", "undo", "redo",
@@ -128,6 +129,7 @@ export class NoteEditor {
     if (action === "undo") return this.#undo();
     if (action === "redo") return this.#redo();
     this.#restoreSelection();
+    if (LINE_ACTIONS.has(action)) this.#splitCodeAtSelection();
     if (action === "selectLine") return this.#selectLine();
     this.#checkpoint();
     this.#apply(action);
@@ -232,6 +234,22 @@ export class NoteEditor {
     changed.setEnd(pieces.at(-1), pieces.at(-1).length);
     selection.removeAllRanges();
     selection.addRange(changed);
+  }
+
+  // Line keys act on one code line, so the Monostyled blocks the selection ends in are split into
+  // one block per code line first; the selection is put back on the same text.
+  #splitCodeAtSelection() {
+    const selection = document.getSelection();
+    if (!selection.rangeCount || !this.#element.contains(selection.anchorNode)) return;
+    const ends = [[selection.anchorNode, selection.anchorOffset], [selection.focusNode, selection.focusOffset]].map(([node, offset]) => {
+      const block = lineOf(this.#element, node);
+      return block?.tagName === "PRE" ? { block, textOffset: codeTextOffset(block, node, offset) } : { node, offset };
+    });
+    const blocks = [...new Set(ends.map((end) => end.block).filter(Boolean))];
+    if (blocks.length === 0) return;
+    const linesOf = new Map(blocks.map((block) => [block, splitCodeLines(block)]));
+    const [anchor, focus] = ends.map((end) => (end.block ? pointInCodeLines(linesOf.get(end.block), end.textOffset) : end));
+    selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
   }
 
   // Like VS Code's Ctrl+L: the first press selects the caret's line, each next one adds a line.
@@ -484,6 +502,7 @@ export class NoteEditor {
     const selection = document.getSelection();
     if (!selection.rangeCount || !this.#element.contains(selection.anchorNode)) return null;
     if (!selection.isCollapsed) return withoutNextLineStart(this.#element, selection.getRangeAt(0));
+    this.#splitCodeAtSelection();
     const line = caretBlock(this.#element);
     if (!line) return null;
     const range = document.createRange();
@@ -527,7 +546,9 @@ export class NoteEditor {
     event.preventDefault();
     this.#checkpoint();
     this.#trimSelectionToLine();
-    const cleanHtml = html ? sanitizePastedHtml(html) : "";
+    // HTML pasted into code would put a block inside the code line, so code takes only the text.
+    const isIntoCode = Boolean(caretElement(this.#element)?.closest("pre"));
+    const cleanHtml = html && !isIntoCode ? sanitizePastedHtml(html) : "";
     if (cleanHtml) document.execCommand("insertHTML", false, cleanHtml);
     else this.#insertPlainText(text);
     this.#keepPastedLinesAsItems();
@@ -786,6 +807,15 @@ function isRangeEndAtEndOf(range, element) {
   rest.selectNodeContents(element);
   rest.setStart(range.endContainer, range.endOffset);
   return rest.toString() === "";
+}
+
+// Each break counts as one character, as pointInCodeLines expects.
+function codeTextOffset(block, node, offset) {
+  const before = document.createRange();
+  before.setStart(block, 0);
+  before.setEnd(node, offset);
+  const text = before.cloneContents();
+  return text.textContent.length + text.querySelectorAll("br").length;
 }
 
 function topBlockAtCaret(root) {
