@@ -257,7 +257,8 @@ fn ask_to_install(app: &AppHandle, version: &str) -> bool {
 }
 
 fn set_update_item(app: &AppHandle, text: &str, enabled: bool) {
-    let Ok(item) = app.state::<AppState>().update_item.lock() else { return };
+    let state = app.state::<AppState>();
+    let Ok(item) = state.update_item.lock() else { return };
     if let Some(item) = item.as_ref() {
         let _ = item.set_text(text);
         let _ = item.set_enabled(enabled);
