@@ -4,6 +4,14 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-11-30
+
+### Fixed
+
+- In a code block, `Ctrl+L` selects only the line with the caret, and pressing it again adds the next line. Before, it selected the whole block.
+- Pasting copied code into a code block no longer adds a small box inside the block. Code pasted into a code block comes in as plain text.
+- In a code block, the line keys act on the caret's line: copy and cut with nothing selected, move, duplicate and indent line. `Ctrl+Enter` adds an empty code line instead of splitting the block.
+
 ## [0.1.1] - 2026-11-30
 
 ### Fixed
@@ -25,6 +33,7 @@ First release of Notelet for Windows.
 - Export and Import of every note, sprint, setting and shortcut as one backup file.
 - Tray menu: the version, Open Notelet, Check for updates, Start with Windows, Help (What's new, Report a bug) and Quit Notelet. Notelet also checks for updates once a day and shows **Restart to update** when one is ready.
 
-[Unreleased]: https://github.com/ttncode/notelet/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/ttncode/notelet/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/ttncode/notelet/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/ttncode/notelet/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/ttncode/notelet/releases/tag/v0.1.0
