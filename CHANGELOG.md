@@ -4,6 +4,12 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-11-30
+
+### Fixed
+
+- An empty item in a check list no longer draws its checkbox on top of the next item's. Empty items in bulleted, dashed and numbered lists keep their own line too.
+
 ## [0.1.0] - 2026-11-30
 
 First release of Notelet for Windows.
@@ -19,5 +25,6 @@ First release of Notelet for Windows.
 - Export and Import of every note, sprint, setting and shortcut as one backup file.
 - Tray menu: the version, Open Notelet, Check for updates, Start with Windows, Help (What's new, Report a bug) and Quit Notelet. Notelet also checks for updates once a day and shows **Restart to update** when one is ready.
 
-[Unreleased]: https://github.com/ttncode/notelet/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/ttncode/notelet/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/ttncode/notelet/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/ttncode/notelet/releases/tag/v0.1.0
