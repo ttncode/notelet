@@ -5,17 +5,20 @@ use serde_json::{Map, Value};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::Duration;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent, Wry};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
+use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 
 const MAIN_WINDOW: &str = "main";
 const HIDDEN_ARG: &str = "--hidden";
 const AUTOSTART_OFF_MARKER: &str = "autostart-off";
+const REPOSITORY: &str = "https://github.com/ttncode/notelet";
+const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 // How long the page gets to write pending edits before Quit or an update goes ahead anyway.
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
 
@@ -38,6 +41,9 @@ impl Pending {
 struct AppState {
     storage_lock: Mutex<()>,
     pending: Mutex<Option<Pending>>,
+    update_item: Mutex<Option<MenuItem<Wry>>>,
+    /// Downloaded by the background check; installed when the user clicks "Restart to update".
+    ready_update: Mutex<Option<(Box<Update>, Vec<u8>)>>,
 }
 
 #[derive(Serialize)]
@@ -171,22 +177,43 @@ fn show_message(app: &AppHandle, text: String) {
     app.dialog().message(text).title("Notelet").show(|_| {});
 }
 
-fn ask_to_install(app: &AppHandle, version: &str) -> bool {
-    app.dialog()
-        .message(format!(
-            "Notelet {version} is available (you have {}).\n\nDownload and install it now? Notelet restarts by itself.",
-            app.package_info().version
-        ))
-        .title("Notelet")
-        .buttons(MessageDialogButtons::OkCancelCustom("Install and restart".to_string(), "Later".to_string()))
-        .blocking_show()
+/// Checks at start and once a day without asking. A found update downloads and waits behind
+/// "Restart to update to X.Y.Z"; a failed background check stays quiet until the user checks.
+fn watch_for_updates(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || loop {
+        tauri::async_runtime::block_on(check_in_background(&app));
+        std::thread::sleep(CHECK_EVERY);
+    });
 }
 
-async fn check_for_update(app: AppHandle) {
-    let result = match app.updater() {
-        Ok(updater) => updater.check().await,
-        Err(error) => Err(error),
-    };
+async fn check_in_background(app: &AppHandle) {
+    if app.state::<AppState>().ready_update.lock().is_ok_and(|ready| ready.is_some()) {
+        return;
+    }
+    let Ok(Some(update)) = find_update(app).await else { return };
+    let Ok(bytes) = update.download(|_, _| {}, || {}).await else { return };
+    set_update_item(app, &format!("Restart to update to {}", update.version), true);
+    if let Ok(mut ready) = app.state::<AppState>().ready_update.lock() {
+        *ready = Some((Box::new(update), bytes));
+    }
+}
+
+fn on_update_clicked(app: &AppHandle) {
+    let ready = app.state::<AppState>().ready_update.lock().ok().and_then(|mut ready| ready.take());
+    if let Some((update, bytes)) = ready {
+        set_update_item(app, "Check for updates", true);
+        request_after_flush(app, Pending::Update(update, bytes));
+        return;
+    }
+    tauri::async_runtime::spawn(check_now(app.clone()));
+}
+
+async fn check_now(app: AppHandle) {
+    set_update_item(&app, "Checking for updates…", false);
+    let result = find_update(&app).await;
+    set_update_item(&app, "Check for updates", true);
+
     match result {
         Ok(Some(update)) if !ask_to_install(&app, &update.version) => {}
         // Downloading first keeps the gap between the page's last save and the installer closing
@@ -197,6 +224,58 @@ async fn check_for_update(app: AppHandle) {
         },
         Ok(None) => show_message(&app, format!("Notelet {} is the latest version.", app.package_info().version)),
         Err(error) => show_message(&app, format!("Couldn't check for updates: {error}")),
+    }
+}
+
+async fn find_update(app: &AppHandle) -> tauri_plugin_updater::Result<Option<Update>> {
+    app.updater()?.check().await
+}
+
+fn ask_to_install(app: &AppHandle, version: &str) -> bool {
+    let choice = app
+        .dialog()
+        .message(format!(
+            "Notelet {version} is available (you have {}).\n\nDownload and install it now? Notelet restarts by itself.",
+            app.package_info().version
+        ))
+        .title("Notelet")
+        .buttons(MessageDialogButtons::YesNoCancelCustom(
+            "Install and restart".to_string(),
+            "Release notes".to_string(),
+            "Later".to_string(),
+        ))
+        .blocking_show_with_result();
+    match choice {
+        MessageDialogResult::Custom(choice) if choice == "Release notes" => {
+            open_url(app, &format!("{REPOSITORY}/releases/tag/v{version}"));
+            false
+        }
+        MessageDialogResult::Custom(choice) => choice == "Install and restart",
+        MessageDialogResult::Yes => true,
+        _ => false,
+    }
+}
+
+fn set_update_item(app: &AppHandle, text: &str, enabled: bool) {
+    let Ok(item) = app.state::<AppState>().update_item.lock() else { return };
+    if let Some(item) = item.as_ref() {
+        let _ = item.set_text(text);
+        let _ = item.set_enabled(enabled);
+    }
+}
+
+/// Field ids match `.github/ISSUE_TEMPLATE/bug_report.yml`.
+fn bug_report_url(app: &AppHandle) -> String {
+    format!(
+        "{REPOSITORY}/issues/new?template=bug_report.yml&version={}&os={}",
+        app.package_info().version,
+        std::env::consts::OS
+    )
+}
+
+fn open_url(app: &AppHandle, url: &str) {
+    if let Err(error) = app.opener().open_url(url, None::<&str>) {
+        show_message(app, format!("Couldn't open {url}: {error}"));
     }
 }
 
@@ -228,23 +307,41 @@ fn set_autostart(app: &AppHandle, enabled: bool) {
 }
 
 fn build_tray(app: &AppHandle, autostart_on: bool) -> tauri::Result<()> {
-    let version = MenuItem::with_id(app, "version", format!("Notelet {}", app.package_info().version), false, None::<&str>)?;
+    let current = app.package_info().version.to_string();
+    let version = MenuItem::with_id(app, "version", format!("Notelet {current}"), false, None::<&str>)?;
     let open = MenuItem::with_id(app, "open", "Open Notelet", true, None::<&str>)?;
     let check = MenuItem::with_id(app, "check-updates", "Check for updates", true, None::<&str>)?;
     let autostart = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, autostart_on, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-    let separator = PredefinedMenuItem::separator(app)?;
-    let menu = Menu::with_items(app, &[&version, &open, &check, &autostart, &separator, &quit])?;
+    let whats_new = MenuItem::with_id(app, "whats-new", format!("What's new in {current}"), true, None::<&str>)?;
+    let report = MenuItem::with_id(app, "report-bug", "Report a bug", true, None::<&str>)?;
+    let help = Submenu::with_items(app, "Help", true, &[&whats_new, &report])?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Notelet", true, None::<&str>)?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &version,
+            &open,
+            &PredefinedMenuItem::separator(app)?,
+            &check,
+            &autostart,
+            &help,
+            &PredefinedMenuItem::separator(app)?,
+            &quit,
+        ],
+    )?;
+    if let Ok(mut item) = app.state::<AppState>().update_item.lock() {
+        *item = Some(check);
+    }
     let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("Notelet")
+        .tooltip(format!("Notelet {current}"))
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(move |app, event| match event.id.as_ref() {
             "open" => show_main(app),
-            "check-updates" => {
-                tauri::async_runtime::spawn(check_for_update(app.clone()));
-            }
+            "check-updates" => on_update_clicked(app),
             "autostart" => set_autostart(app, autostart.is_checked().unwrap_or(false)),
+            "whats-new" => open_url(app, &format!("{REPOSITORY}/releases/tag/v{}", app.package_info().version)),
+            "report-bug" => open_url(app, &bug_report_url(app)),
             "quit" => request_after_flush(app, Pending::Quit),
             _ => {}
         })
@@ -284,6 +381,7 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().with_state_flags(window_state_flags()).build())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(AppState::default())
         .invoke_handler(tauri::generate_handler![
             storage_load,
@@ -302,6 +400,7 @@ pub fn run() {
             let handle = app.handle().clone();
             let autostart_on = apply_autostart_choice(&handle);
             build_tray(&handle, autostart_on)?;
+            watch_for_updates(&handle);
             #[cfg(windows)]
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 disable_browser_keys(&window);
