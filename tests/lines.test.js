@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseHtml } from "../app/model.js";
 import {
-  ABOVE, BELOW, duplicateLine, indentText, insertLine, lineOf, moveLines, nextLine, outdentText, previousLine, removeLine,
+  ABOVE, BELOW, duplicateLine, indentText, insertLine, lineOf, moveLines, nextLine, outdentText, pointInCodeLines, previousLine, removeLine, splitCodeLines,
 } from "../app/lines.js";
 
 const NOTE = "<h1>Title</h1><p>one</p><ul class=\"checklist\"><li data-checked=\"true\">a<ul><li>nested</li></ul></li><li data-checked=\"false\">b</li></ul><p>two</p>";
@@ -71,4 +71,25 @@ test("selected lines move together past the next neighbour", () => {
   assert.equal(body.innerHTML, "<p>c</p><p>a</p><p>b</p>");
   assert.equal(moveLines([a, b], BELOW), false);
   assert.equal(moveLines([], BELOW), false);
+});
+
+test("a code block's lines split into one Monostyled line each, keeping the language", () => {
+  const body = note('<p>x</p><pre data-language="php">a<br>b\nc<br><br></pre><p>y</p>');
+  const lines = splitCodeLines(body.querySelector("pre"));
+  assert.equal(body.innerHTML, '<p>x</p><pre data-language="php">a</pre><pre data-language="php">b</pre>'
+    + '<pre data-language="php">c</pre><pre data-language="php"><br></pre><p>y</p>');
+  assert.equal(lines.length, 4);
+  assert.deepEqual(splitCodeLines(lines[0]), [lines[0]]);
+});
+
+test("an offset counting breaks lands on the same text once the code lines are split", () => {
+  const lines = splitCodeLines(note("<pre>ab<br><br>cd</pre>").querySelector("pre"));
+  assert.deepEqual(pointInCodeLines(lines, 1), { node: lines[0].firstChild, offset: 1 });
+  assert.deepEqual(pointInCodeLines(lines, 3), { node: lines[1], offset: 0 });
+  assert.deepEqual(pointInCodeLines(lines, 6), { node: lines[2].firstChild, offset: 2 });
+});
+
+test("an inserted line in code is an empty code line of the same block", () => {
+  const body = note('<pre data-language="php">a</pre>');
+  assert.equal(insertLine(body.querySelector("pre"), BELOW).outerHTML, '<pre data-language="php"><br></pre>');
 });

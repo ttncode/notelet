@@ -23,10 +23,11 @@ export function duplicateLine(line, direction) {
   return copy;
 }
 
-// A list item gets an empty item of the same list; any other line gets a body line.
+// A list item gets an empty item of the same list, a code line an empty code line of the same
+// block; any other line gets a body line.
 export function insertLine(line, direction) {
   const isItem = line.tagName === "LI";
-  const blank = line.ownerDocument.createElement(isItem ? "li" : "p");
+  const blank = line.tagName === "PRE" ? line.cloneNode(false) : line.ownerDocument.createElement(isItem ? "li" : "p");
   blank.append(line.ownerDocument.createElement("br"));
   if (isItem && line.parentElement.classList.contains("checklist")) blank.setAttribute("data-checked", "false");
   insertBeside(line, blank, direction);
@@ -88,6 +89,60 @@ function codeLineStarts(block, range) {
 }
 
 const isPoint = (point, node, offset) => point.node === node && point.offset === offset;
+
+// A code block is also a run of Monostyled lines, so giving each of a block's code lines its own
+// <pre> lets the line keys act on one code line instead of the whole block. A last break with
+// nothing after it is Chrome's placeholder, not a line.
+// shortcut: only breaks directly inside the <pre> count, one inside bold text stays; walk deeper if users ask.
+export function splitCodeLines(block) {
+  const isBreak = (node) => node.nodeName === "BR" || (node.nodeType === TEXT_NODE && node.data.includes("\n"));
+  if (![...block.childNodes].some(isBreak)) return [block];
+  const document = block.ownerDocument;
+  const lines = [[]];
+  for (const node of [...block.childNodes]) {
+    if (!isBreak(node)) {
+      lines.at(-1).push(node);
+      continue;
+    }
+    const parts = node.nodeName === "BR" ? ["", ""] : node.data.split("\n");
+    parts.forEach((part, index) => {
+      if (index > 0) lines.push([]);
+      if (part) lines.at(-1).push(document.createTextNode(part));
+    });
+    node.remove();
+  }
+  if (lines.length > 1 && lines.at(-1).length === 0) lines.pop();
+
+  const blocks = lines.map((nodes, index) => {
+    const line = index === 0 ? block : block.cloneNode(false);
+    line.replaceChildren(...(nodes.length > 0 ? nodes : [document.createElement("br")]));
+    return line;
+  });
+  block.after(...blocks.slice(1));
+  return blocks;
+}
+
+// Where a text offset into a block, counting each break as one character, lands once the block
+// is split into lines.
+export function pointInCodeLines(lines, offset) {
+  let remaining = offset;
+  for (const line of lines) {
+    const length = line.textContent.length;
+    if (remaining <= length || line === lines.at(-1)) return textPoint(line, Math.min(remaining, length));
+    remaining -= length + 1;
+  }
+  return null;
+}
+
+function textPoint(element, offset) {
+  const walker = element.ownerDocument.createTreeWalker(element, 4);
+  let remaining = offset;
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (remaining <= node.length) return { node, offset: remaining };
+    remaining -= node.length;
+  }
+  return { node: element, offset: 0 };
+}
 
 export function lineOf(root, node) {
   const line = (node.nodeType === TEXT_NODE ? node.parentElement : node).closest(LINE_SELECTOR);
