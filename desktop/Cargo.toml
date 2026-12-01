@@ -1,6 +1,6 @@
 [package]
 name = "notelet"
-version = "0.1.2"
+version = "0.1.3"
 description = "Lightweight notes with sprint tracking"
 edition = "2021"
 publish = false
