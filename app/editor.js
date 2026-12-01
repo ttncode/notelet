@@ -250,6 +250,8 @@ export class NoteEditor {
     const linesOf = new Map(blocks.map((block) => [block, splitCodeLines(block)]));
     const [anchor, focus] = ends.map((end) => (end.block ? pointInCodeLines(linesOf.get(end.block), end.textOffset) : end));
     selection.setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
+    // The split replaces the code's text nodes, and the colours are ranges on the old ones.
+    refreshCodeColours(this.#element);
   }
 
   // Like VS Code's Ctrl+L: the first press selects the caret's line, each next one adds a line.
