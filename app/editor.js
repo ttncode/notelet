@@ -1,16 +1,16 @@
 import { nextCase, wordAt } from "./case.js";
 import { clipboardHtml, clipboardText, selectedContent } from "./clipboard.js";
-import { codeBlockLines, fenceLanguage, setLanguage, unifyCodeLanguages } from "./code-block.js";
+import { codeBlockLines, fenceLanguage, separateCodeBlock, setLanguage, unifyCodeLanguages } from "./code-block.js";
 import { refreshCodeColours } from "./code-highlight.js";
 import { createCodeToolbar } from "./code-toolbar.js";
 import { History } from "./history.js";
 import { matchHotkey } from "./hotkeys.js";
 import {
-  ABOVE, BELOW, duplicateLine, endingInsideText, indentCodeLines, indentText, insertLine, lineOf, moveLines, nextLine, outdentCodeLines, outdentText, previousLine, removeLine,
+  ABOVE, BELOW, duplicateLine, endingInsideText, indentCodeLines, indentText, insertLine, leaveCodeBlock, lineOf, moveLines, nextLine, outdentCodeLines, outdentText, previousLine, removeLine,
   pointInCodeLines, selectedLines, splitCodeLines, withoutNextLineStart,
 } from "./lines.js";
 import {
-  blockTagForShortcut, checkboxForShortcut, clearItemState, endsWithTwoEmptyLines, itemCreatedBySplit, liftListOutOfParagraph, listKindForShortcut, removeTwoEmptyLines,
+  blockTagForShortcut, checkboxForShortcut, clearItemState, itemCreatedBySplit, liftListOutOfParagraph, listKindForShortcut,
   removeLeadingText, setBlockType, splitParagraphsIntoItems,
 } from "./lists.js";
 import { EMPTY_NOTE_HTML } from "./model.js";
@@ -298,6 +298,8 @@ export class NoteEditor {
       this.#onEnter(event);
     } else if (event.key === "Tab") {
       this.#onTab(event);
+    } else if (event.key === "ArrowDown" && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      this.#leaveCodeBlock(event);
     } else if (event.key === " ") {
       this.#onSpace(event);
     } else if (isStraightQuote(event.key) && !event.ctrlKey && !event.metaKey) {
@@ -321,6 +323,7 @@ export class NoteEditor {
     if (event.isComposing) return;
     if (PASTE_INPUT_TYPES.has(event.inputType)) this.#sanitizeInPlace();
     if (event.inputType === "insertParagraph") this.#uncheckNewItem();
+    if (event.inputType === "insertText" && this.#startCodeBlockOnFence()) return;
     this.#ensureContent();
     this.#changed();
   }
@@ -328,7 +331,7 @@ export class NoteEditor {
   #onEnter(event) {
     this.#linkifyBeforeCaret();
     const block = caretBlock(this.#element);
-    if (!block || this.#startCodeBlock(event, block) || this.#leaveQuoteOrCode(event, block)) return;
+    if (!block || this.#startCodeBlock(event, block) || this.#leaveQuote(event, block)) return;
     if (!HEADING_TAGS.has(block.tagName) || !isCaretAtEndOf(block)) return;
     event.preventDefault();
     this.#checkpoint();
@@ -340,23 +343,41 @@ export class NoteEditor {
     this.#changed();
   }
 
-  // "```" or "```php" then Enter on a body line starts a Monostyled block, as in Markdown.
+  // "```php" then Enter on a body line starts a Monostyled block, as in Markdown.
   #startCodeBlock(event, block) {
     const language = isBodyLine(block) ? fenceLanguage(block.textContent) : null;
     if (language === null) return false;
     event.preventDefault();
     this.#checkpoint();
-    block.replaceChildren(document.createElement("br"));
-    placeCaretAtStart(block);
-    this.#retype([block], "pre");
-    this.#labelCodeAtCaret(language);
+    this.#replaceFence(block, language);
     this.#changed();
     return true;
   }
 
+  // A bare "```" needs no Enter: it is a code block as soon as it is typed. The fence goes in
+  // first so Ctrl+Z gives it back.
+  #startCodeBlockOnFence() {
+    const block = caretBlock(this.#element);
+    if (!block || !isBodyLine(block) || block.textContent !== "```" || !isCaretAtEndOf(block)) return false;
+    this.#checkpoint();
+    this.#replaceFence(block, "");
+    this.#changed();
+    return true;
+  }
+
+  #replaceFence(block, language) {
+    block.replaceChildren(document.createElement("br"));
+    placeCaretAtStart(block);
+    this.#retype([block], "pre");
+    this.#labelCodeAtCaret(language);
+  }
+
+  // A fence starts a new block, so it never joins a block next to it.
   #labelCodeAtCaret(language) {
     const block = caretElement(this.#element)?.closest("pre");
-    if (block && language) setLanguage(codeBlockLines(block), language);
+    if (!block) return;
+    separateCodeBlock(block);
+    if (language) setLanguage(codeBlockLines(block), language);
   }
 
   #setCodeLanguage(block, language) {
@@ -368,26 +389,27 @@ export class NoteEditor {
   }
 
   // As Enter on an empty list item leaves the list, Enter on an empty quote line goes back to body
-  // text. Code may hold a blank line, so a Monostyled block is left by a second one at its end.
-  #leaveQuoteOrCode(event, block) {
-    if (!isCaretAtEndOf(block)) return false;
-    const isEmptyQuote = block.tagName === "BLOCKQUOTE" && block.textContent === "";
-    const isLastCodeLine = block.tagName === "PRE" && block.nextElementSibling?.tagName !== "PRE";
-    const isEmptyCode = isLastCodeLine && block.textContent === "";
-    if (!isEmptyQuote && !isEmptyCode && !(isLastCodeLine && endsWithTwoEmptyLines(block))) return false;
+  // text. Enter in code always adds a code line; Shift+Down leaves the block.
+  #leaveQuote(event, block) {
+    if (block.tagName !== "BLOCKQUOTE" || block.textContent !== "" || !isCaretAtEndOf(block)) return false;
     event.preventDefault();
     this.#checkpoint();
-    if (isEmptyQuote || isEmptyCode) {
-      this.#retype([block], "p");
-    } else {
-      removeTwoEmptyLines(block);
-      const paragraph = document.createElement("p");
-      paragraph.append(document.createElement("br"));
-      block.after(paragraph);
-      placeCaretAtStart(paragraph);
-    }
+    this.#retype([block], "p");
     this.#changed();
     return true;
+  }
+
+  // Enter goes to the next code line; Shift+Down goes to a body line under the block instead,
+  // taking the text after the caret and the code lines under it out of the block too.
+  #leaveCodeBlock(event) {
+    const selection = document.getSelection();
+    if (!selection.isCollapsed || !caretElement(this.#element)?.closest("pre")) return;
+    event.preventDefault();
+    this.#checkpoint();
+    this.#splitCodeAtSelection();
+    const paragraph = leaveCodeBlock(caretBlock(this.#element), { node: selection.focusNode, offset: selection.focusOffset });
+    placeCaretAtStart(paragraph);
+    this.#changed();
   }
 
   #onTab(event) {
@@ -414,7 +436,7 @@ export class NoteEditor {
   }
 
   // Notes turns "- ", "* ", "1. " at the start of a body line into a list, and "[ ] " at the
-  // start of a list item into a checklist item; "# " to "### " and "``` " or "```php " give a
+  // start of a list item into a checklist item; "# " to "### " and "```php " give a
   // heading or Monostyled line, as in Markdown. The space goes in first so Ctrl+Z gives the text back.
   #applyLineShortcut(event) {
     const block = caretBlock(this.#element);

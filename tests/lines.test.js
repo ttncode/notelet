@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseHtml } from "../app/model.js";
 import {
-  ABOVE, BELOW, duplicateLine, indentText, insertLine, lineOf, moveLines, nextLine, outdentText, pointInCodeLines, previousLine, removeLine, splitCodeLines,
+  ABOVE, BELOW, duplicateLine, indentText, insertLine, leaveCodeBlock, lineOf, moveLines, nextLine, outdentText, pointInCodeLines, previousLine, removeLine, splitCodeLines,
 } from "../app/lines.js";
 
 const NOTE = "<h1>Title</h1><p>one</p><ul class=\"checklist\"><li data-checked=\"true\">a<ul><li>nested</li></ul></li><li data-checked=\"false\">b</li></ul><p>two</p>";
@@ -92,4 +92,49 @@ test("an offset counting breaks lands on the same text once the code lines are s
 test("an inserted line in code is an empty code line of the same block", () => {
   const body = note('<pre data-language="php">a</pre>');
   assert.equal(insertLine(body.querySelector("pre"), BELOW).outerHTML, '<pre data-language="php"><br></pre>');
+});
+
+const codeBlocks = (body) => [...body.querySelectorAll("pre")].map((pre) => `${pre.hasAttribute("data-block-start") ? "|" : ""}${pre.textContent}`).join(" ");
+
+test("code moved into a touching block steps over the block start first, then moves", () => {
+  const body = note('<pre>a1</pre><pre>a2</pre><pre data-block-start="">b1</pre><pre>b2</pre>');
+  const [, a2, b1] = body.querySelectorAll("pre");
+  assert.equal(moveLines([b1], ABOVE), true);
+  assert.equal(codeBlocks(body), "a1 a2 b1 |b2");
+  assert.equal(moveLines([b1], BELOW), true);
+  assert.equal(codeBlocks(body), "a1 a2 |b1 b2");
+  assert.equal(moveLines([a2], BELOW), true);
+  assert.equal(codeBlocks(body), "a1 |a2 b1 b2");
+});
+
+test("a copy of a block's first line, or a line inserted above it, starts the block in its place", () => {
+  const body = note('<pre>a</pre><pre data-block-start="">b</pre>');
+  duplicateLine(body.querySelectorAll("pre")[1], ABOVE);
+  assert.equal(codeBlocks(body), "a |b b");
+  insertLine(body.querySelectorAll("pre")[1], ABOVE);
+  assert.equal(codeBlocks(body), "a | b b");
+  duplicateLine(body.querySelectorAll("pre")[1], BELOW);
+  assert.equal(codeBlocks(body), "a |  b b");
+});
+
+test("only the first of a block's split code lines starts the block", () => {
+  const body = note('<pre>a</pre><pre data-block-start="">b<br>c</pre>');
+  splitCodeLines(body.querySelectorAll("pre")[1]);
+  assert.equal(codeBlocks(body), "a |b c");
+});
+
+test("leaving code takes the text after the caret and the code lines under it out as body lines", () => {
+  const body = note('<pre data-language="php">a1</pre><pre data-language="php">a2tail</pre><pre data-language="php">a3</pre><pre data-block-start="">b</pre>');
+  const line = body.querySelectorAll("pre")[1];
+  const paragraph = leaveCodeBlock(line, { node: line.firstChild, offset: 2 });
+  assert.equal(body.innerHTML, '<pre data-language="php">a1</pre><pre data-language="php">a2</pre><p>tail</p><p>a3</p><pre data-block-start="">b</pre>');
+  assert.equal(paragraph.textContent, "tail");
+});
+
+test("leaving code at a line's end adds an empty body line, and an emptied code line goes", () => {
+  const body = note("<pre>a</pre><p>after</p>");
+  leaveCodeBlock(body.firstChild, { node: body.firstChild.firstChild, offset: 1 });
+  assert.equal(body.innerHTML, "<pre>a</pre><p><br></p><p>after</p>");
+  leaveCodeBlock(body.firstChild, { node: body.firstChild, offset: 0 });
+  assert.equal(body.innerHTML, "<p>a</p><p><br></p><p>after</p>");
 });

@@ -1,4 +1,4 @@
-import { isCodeLanguage } from "./code-block.js";
+import { BLOCK_START, isCodeLanguage } from "./code-block.js";
 import { parseHtml } from "./model.js";
 
 const ELEMENT_NODE = 1;
@@ -172,6 +172,7 @@ function copyAllowedAttributes(source, clean, tag) {
   }
   if (tag === "li") copyTicketAttributes(source, clean);
   if (tag === "pre" && isCodeLanguage(source.getAttribute("data-language"))) clean.setAttribute("data-language", source.getAttribute("data-language"));
+  if (tag === "pre" && source.hasAttribute(BLOCK_START)) clean.setAttribute(BLOCK_START, "");
   if (tag === "h2" && SECTION_IDS.has(source.getAttribute("data-section"))) clean.setAttribute("data-section", source.getAttribute("data-section"));
 }
 

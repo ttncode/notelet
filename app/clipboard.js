@@ -1,4 +1,4 @@
-import { codeBlockLines, languageOf } from "./code-block.js";
+import { codeBlockFirstLines, codeBlockLines, languageOf } from "./code-block.js";
 
 // What a copy from a note puts on the clipboard. The plain text marks list items the way
 // Markdown and Notes do; the HTML keeps the structure but none of the page's colours or sizes,
@@ -38,8 +38,7 @@ export function clipboardText(root) {
 function withCodeFences(root) {
   if ([...root.children].every((block) => block.tagName === "PRE")) return root;
   const copy = root.cloneNode(true);
-  const firstLines = [...copy.children].filter((block) => block.tagName === "PRE" && block.previousElementSibling?.tagName !== "PRE");
-  for (const firstLine of firstLines) {
+  for (const firstLine of codeBlockFirstLines(copy)) {
     const lines = codeBlockLines(firstLine);
     const language = languageOf(lines);
     if (!language) continue;

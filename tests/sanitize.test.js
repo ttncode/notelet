@@ -127,4 +127,5 @@ test("a one-line block quote is kept; a quote of several paragraphs comes in as 
 test("a code line keeps a known language and drops an unknown one", () => {
   assert.equal(sanitizeHtml('<pre data-language="php">x</pre>'), '<pre data-language="php">x</pre>');
   assert.equal(sanitizeHtml('<pre data-language="evil">x</pre>'), "<pre>x</pre>");
+  assert.equal(sanitizeHtml('<pre data-block-start="">x</pre>'), '<pre data-block-start="">x</pre>');
 });

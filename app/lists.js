@@ -112,21 +112,6 @@ export const listKindForShortcut = (prefix) => (Object.hasOwn(LIST_SHORTCUTS, pr
 
 export const blockTagForShortcut = (prefix) => (Object.hasOwn(BLOCK_SHORTCUTS, prefix) ? BLOCK_SHORTCUTS[prefix] : null);
 
-const isLineBreak = (node) => node?.nodeName === "BR";
-
-// Chrome ends a Monostyled block whose last two lines are empty with three <br>s: the break after
-// the last text, the first empty line's, and the one that lets the second empty line show.
-export function endsWithTwoEmptyLines(block) {
-  const last = block.lastChild;
-  return isLineBreak(last) && isLineBreak(last.previousSibling) && isLineBreak(last.previousSibling.previousSibling);
-}
-
-export function removeTwoEmptyLines(block) {
-  block.lastChild.remove();
-  block.lastChild.remove();
-  block.lastChild.remove();
-}
-
 export const checkboxForShortcut = (prefix) => (Object.hasOwn(CHECKBOX_SHORTCUTS, prefix) ? { checked: CHECKBOX_SHORTCUTS[prefix] } : null);
 
 export function removeLeadingText(element, count) {

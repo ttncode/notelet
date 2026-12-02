@@ -1,5 +1,6 @@
 // A code block is a run of Monostyled lines (<pre>) next to each other. Its language is kept on
-// each line as data-language, so it survives the first line being deleted or moved.
+// each line as data-language, so it survives the first line being deleted or moved. A line with
+// data-block-start starts a block of its own even right under another block, as a typed fence does.
 export const CODE_LANGUAGES = [
   ["", "Plain text"],
   ["bash", "Bash"],
@@ -17,18 +18,29 @@ export const CODE_LANGUAGES = [
 const LANGUAGE_IDS = new Set(CODE_LANGUAGES.map(([id]) => id).filter(Boolean));
 const FENCE_ALIASES = { js: "javascript", ts: "typescript", sh: "bash", shell: "bash", py: "python", yml: "yaml", md: "markdown" };
 const FENCE = /^```([a-z]*)$/i;
+export const BLOCK_START = "data-block-start";
 
 export const isCodeLanguage = (id) => LANGUAGE_IDS.has(id);
 
+export const startsCodeBlock = (line) => line.previousElementSibling?.tagName !== "PRE" || line.hasAttribute(BLOCK_START);
+
 export function codeBlockLines(line) {
   let first = line;
-  while (first.previousElementSibling?.tagName === "PRE") first = first.previousElementSibling;
+  while (!startsCodeBlock(first)) first = first.previousElementSibling;
   const lines = [first];
-  while (lines.at(-1).nextElementSibling?.tagName === "PRE") lines.push(lines.at(-1).nextElementSibling);
+  const isSameBlock = (next) => next?.tagName === "PRE" && !next.hasAttribute(BLOCK_START);
+  while (isSameBlock(lines.at(-1).nextElementSibling)) lines.push(lines.at(-1).nextElementSibling);
   return lines;
 }
 
-export const codeBlockFirstLines = (root) => [...root.querySelectorAll("pre")].filter((line) => line.previousElementSibling?.tagName !== "PRE");
+export const codeBlockFirstLines = (root) => [...root.querySelectorAll("pre")].filter(startsCodeBlock);
+
+// A new code line keeps the blocks around it apart: it starts its own block, and so does the
+// block right under it.
+export function separateCodeBlock(line) {
+  line.setAttribute(BLOCK_START, "");
+  if (line.nextElementSibling?.tagName === "PRE") line.nextElementSibling.setAttribute(BLOCK_START, "");
+}
 
 export const languageOf = (lines) => lines.map((line) => line.getAttribute("data-language")).find(isCodeLanguage) ?? "";
 
