@@ -4,6 +4,21 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
+### Added
+
+- `Shift+↓` in a code block steps out onto a new line below it. Text after the caret, and the code lines under it, come out of the block too.
+
+### Changed
+
+- Typing ```` ``` ```` on an empty line makes a code block at once, without `Enter` or `Space`. Pick its language from the block's corner; ```` ```php ```` can no longer be typed as a shortcut.
+- `Enter` in a code block always adds a code line. It no longer leaves the block on an empty last line or after two blank lines; use `Shift+↓`.
+
+### Fixed
+
+- A code block started with ```` ``` ```` right above or below another code block stays a block of its own instead of merging with it. Moving, duplicating or inserting lines next to it keeps the two blocks apart.
+
 ## [0.1.3] - 2026-12-01
 
 ### Fixed
@@ -39,7 +54,8 @@ First release of Notelet for Windows.
 - Export and Import of every note, sprint, setting and shortcut as one backup file.
 - Tray menu: the version, Open Notelet, Check for updates, Start with Windows, Help (What's new, Report a bug) and Quit Notelet. Notelet also checks for updates once a day and shows **Restart to update** when one is ready.
 
-[Unreleased]: https://github.com/ttncode/notelet/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/ttncode/notelet/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/ttncode/notelet/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/ttncode/notelet/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/ttncode/notelet/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/ttncode/notelet/compare/v0.1.0...v0.1.1
