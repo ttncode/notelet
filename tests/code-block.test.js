@@ -1,7 +1,9 @@
 import "./dom.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeBlockLines, fenceLanguage, isCodeLanguage, languageOf, setLanguage, unifyCodeLanguages } from "../app/code-block.js";
+import {
+  codeBlockFirstLines, codeBlockLines, fenceLanguage, isCodeLanguage, languageOf, separateCodeBlock, setLanguage, unifyCodeLanguages,
+} from "../app/code-block.js";
 import { parseHtml } from "../app/model.js";
 
 const body = (html) => parseHtml(html).body;
@@ -46,4 +48,18 @@ test("a line that joins a code block takes its language, and a block that alread
   const note = body('<pre>// header</pre><pre data-language="php">echo 1;</pre><p>x</p><pre data-language="sql">SELECT 1;</pre>');
   unifyCodeLanguages(note);
   assert.equal(note.innerHTML, '<pre data-language="php">// header</pre><pre data-language="php">echo 1;</pre><p>x</p><pre data-language="sql">SELECT 1;</pre>');
+});
+
+test("a line marked as a block start begins its own block right under another", () => {
+  const note = body('<pre>a1</pre><pre>a2</pre><pre data-block-start="">b1</pre><pre>b2</pre>');
+  const lines = [...note.children];
+  assert.deepEqual(codeBlockLines(lines[1]), lines.slice(0, 2));
+  assert.deepEqual(codeBlockLines(lines[3]), lines.slice(2));
+  assert.deepEqual(codeBlockFirstLines(note), [lines[0], lines[2]]);
+});
+
+test("a new code line between two blocks keeps all three apart", () => {
+  const note = body("<pre>a</pre><pre>new</pre><pre>b</pre>");
+  separateCodeBlock(note.children[1]);
+  assert.deepEqual([...note.children].map((line) => codeBlockLines(line).length), [1, 1, 1]);
 });

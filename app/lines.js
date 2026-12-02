@@ -1,3 +1,6 @@
+import { BLOCK_START, codeBlockLines } from "./code-block.js";
+import { setBlockType } from "./lists.js";
+
 // Line editing works on blocks: a paragraph, heading, Monostyled block or list item is one line.
 // shortcut: a block broken by Shift+Enter or "\n" still moves as one line; split on those if users ask.
 export const LINE_SELECTOR = "h1,h2,h3,p,pre,blockquote,li,div";
@@ -12,8 +15,20 @@ export function moveLines(lines, direction) {
   if (lines.length === 0 || lines.some((line) => line.parentElement !== lines[0].parentElement)) return false;
   const neighbour = direction === ABOVE ? lines[0].previousElementSibling : lines.at(-1).nextElementSibling;
   if (!neighbour) return false;
+  if (crossCodeBlockStart(lines, neighbour, direction)) return true;
   if (direction === ABOVE) lines.at(-1).after(neighbour);
   else lines[0].before(neighbour);
+  return true;
+}
+
+// Two code blocks touching are kept apart by a block start, as if by a fence line, so code moved
+// into the other block first steps over that fence and joins it.
+function crossCodeBlockStart(lines, neighbour, direction) {
+  const [edge, start] = direction === ABOVE ? [lines[0], lines[0]] : [lines.at(-1), neighbour];
+  if (edge.tagName !== "PRE" || neighbour.tagName !== "PRE" || !start.hasAttribute(BLOCK_START)) return false;
+  start.removeAttribute(BLOCK_START);
+  const newStart = direction === ABOVE ? lines.at(-1).nextElementSibling : lines[0];
+  if (newStart?.tagName === "PRE") newStart.setAttribute(BLOCK_START, "");
   return true;
 }
 
@@ -115,11 +130,41 @@ export function splitCodeLines(block) {
 
   const blocks = lines.map((nodes, index) => {
     const line = index === 0 ? block : block.cloneNode(false);
+    if (index > 0) line.removeAttribute(BLOCK_START);
     line.replaceChildren(...(nodes.length > 0 ? nodes : [document.createElement("br")]));
     return line;
   });
   block.after(...blocks.slice(1));
   return blocks;
+}
+
+// Splits a code line at the caret: the text after it and the block's lines under it become body
+// lines below. A code line left empty goes too. Returns the body line the caret moves to.
+export function leaveCodeBlock(line, { node, offset }) {
+  const lines = codeBlockLines(line);
+  const linesBelow = lines.slice(lines.indexOf(line) + 1);
+
+  const paragraph = line.ownerDocument.createElement("p");
+  const firstAfterCaret = node.nodeType === TEXT_NODE ? splitTextAt(node, offset) : node.childNodes[offset];
+  if (firstAfterCaret) {
+    const textAfterCaret = line.ownerDocument.createRange();
+    textAfterCaret.setStartBefore(firstAfterCaret);
+    textAfterCaret.setEndAfter(line.lastChild);
+    paragraph.append(textAfterCaret.extractContents());
+  }
+  if (!paragraph.textContent) paragraph.replaceChildren(line.ownerDocument.createElement("br"));
+  line.after(paragraph);
+  for (const below of linesBelow) setBlockType(below, "p");
+  if (!line.textContent) line.remove();
+  return paragraph;
+}
+
+// Text.splitText, which linkedom lacks.
+function splitTextAt(text, offset) {
+  const tail = text.ownerDocument.createTextNode(text.data.slice(offset));
+  text.deleteData(offset, text.length - offset);
+  text.after(tail);
+  return tail;
 }
 
 // Where a text offset into a block, counting each break as one character, lands once the block
@@ -199,7 +244,10 @@ export function selectedLines(root, range) {
     && !onlyHoldsLines(line) && ![...line.children].some((child) => selectionIsInside(child, trimmed)));
 }
 
+// A copy of a block's first line goes in as one line, so only the upper of the two starts the block.
 function insertBeside(line, added, direction) {
   if (direction === ABOVE) line.before(added);
   else line.after(added);
+  const lower = direction === ABOVE ? line : added;
+  lower.removeAttribute(BLOCK_START);
 }

@@ -185,13 +185,13 @@ body:not(.viewing-deleted) #recover-button { display: none; }
 .editor p { margin: 0; }
 /* Monostyled lines in a row read as one rounded block, as in Notes. */
 .editor pre { margin: 0; padding: 0 0.75rem; background: var(--fill); font: 0.95rem/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; }
-.editor pre:not(pre + pre) { position: relative; margin-top: 0.4rem; padding-top: 1.7rem; border-top-left-radius: 8px; border-top-right-radius: 8px; }
+.editor pre:is(:not(pre + pre), [data-block-start]) { position: relative; margin-top: 0.4rem; padding-top: 1.7rem; border-top-left-radius: 8px; border-top-right-radius: 8px; }
 /* The block's language in its top-right corner; the toolbar (code-toolbar.js) covers it on hover. */
-.editor pre:not(pre + pre)::before {
+.editor pre:is(:not(pre + pre), [data-block-start])::before {
   content: attr(data-language) / ""; position: absolute; top: 0.4rem; right: 0.75rem;
   font: 0.75rem/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--secondary); pointer-events: none; user-select: none;
 }
-.editor pre:not(pre + pre):not([data-language])::before { content: "plain text" / ""; }
+.editor pre:is(:not(pre + pre), [data-block-start]):not([data-language])::before { content: "plain text" / ""; }
 ::highlight(code-comment) { color: var(--code-comment); }
 ::highlight(code-keyword) { color: var(--code-keyword); }
 ::highlight(code-string) { color: var(--code-string); }
@@ -208,7 +208,7 @@ body:not(.viewing-deleted) #recover-button { display: none; }
 .code-toolbar button { display: grid; place-items: center; height: 100%; padding: 0 0.4rem; border: 0; border-left: 1px solid var(--separator); border-radius: 0 5px 5px 0; background: none; color: inherit; }
 .code-toolbar :is(select, button):hover { background: var(--hover); color: var(--text); }
 .code-toolbar .icon { width: 0.95rem; height: 0.95rem; }
-.editor pre:not(:has(+ pre)) { margin-bottom: 0.4rem; padding-bottom: 0.5rem; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
+.editor pre:not(:has(+ pre:not([data-block-start]))) { margin-bottom: 0.4rem; padding-bottom: 0.5rem; border-bottom-left-radius: 8px; border-bottom-right-radius: 8px; }
 .editor blockquote { margin: 0; padding-left: 0.85rem; border-left: 3px solid var(--separator); }
 .editor ul, .editor ol { margin: 0; padding-left: 2rem; }
 /* An item left without even a <br> has no line box; keep it one line tall so its marker can't overlap the next. */
