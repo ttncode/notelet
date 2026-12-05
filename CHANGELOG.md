@@ -4,6 +4,11 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- With several matches selected (`Ctrl+D`, `Ctrl+Shift+L`), `←` and `→` move every cursor instead of going back to one.
+- `Shift+Enter` in a code block steps out onto a new line below it, like `Shift+↓`, instead of breaking the code line inside the block.
+
 ## [0.3.0] - 2026-12-05
 
 ### Added

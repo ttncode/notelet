@@ -1,5 +1,6 @@
 import { wordAt } from "./case.js";
 import { findMatches, paint, toRange } from "./find.js";
+import { LINE_SELECTOR } from "./lines.js";
 
 const TEXT_NODE = 3;
 const LOW_SURROGATE = /[\uDC00-\uDFFF]/;
@@ -8,7 +9,7 @@ const HIGHLIGHT = "match-selection";
 /**
  * VS Code's Ctrl+D and Ctrl+Shift+L in a webview that keeps one selection: the selected matches
  * are ranges painted over the text, the last one is the real selection, and typing, Backspace,
- * Delete and paste change them all. Any other selection change ends them.
+ * Delete, paste and ← → act on them all. Any other selection change ends them.
  */
 export function createMatchSelection(root) {
   let ranges = [];
@@ -52,10 +53,7 @@ export function createMatchSelection(root) {
   // Exact text, so a match picked for "Plan" never rewrites "plan".
   const matchesOf = (text) => findMatches(root, text).map(toRange).filter((match) => match.toString() === text);
 
-  function isPrimary(range) {
-    const last = primary();
-    return Boolean(last) && range.compareBoundaryPoints(Range.START_TO_START, last) === 0 && range.compareBoundaryPoints(Range.END_TO_END, last) === 0;
-  }
+  const isPrimary = (range) => Boolean(primary()) && sameRange(range, primary());
 
   function insert(text) {
     for (const range of ranges) replaceWithText(range, text);
@@ -67,6 +65,16 @@ export function createMatchSelection(root) {
       if (range.collapsed) removeCharacterBeside(range, direction);
       else range.deleteContents();
     }
+    show();
+  }
+
+  // A selection collapses to the side moved to; carets that meet become one.
+  function moveCarets(direction) {
+    for (const range of ranges) {
+      if (range.collapsed) moveCaret(root, range, direction);
+      else range.collapse(direction < 0);
+    }
+    ranges = ranges.filter((range, index) => !ranges.slice(index + 1).some((later) => sameRange(range, later)));
     show();
   }
 
@@ -98,7 +106,7 @@ export function createMatchSelection(root) {
   addEventListener("scroll", () => isActive() && repaint(), true);
   addEventListener("resize", () => isActive() && repaint());
 
-  return { selectNext, selectAll, isActive, insert, deleteCharacter, end };
+  return { selectNext, selectAll, isActive, insert, deleteCharacter, moveCarets, end };
 }
 
 function currentSelection(root) {
@@ -117,6 +125,8 @@ function wordRange(caret) {
   word.setEnd(node, end);
   return word;
 }
+
+const sameRange = (a, b) => a.compareBoundaryPoints(Range.START_TO_START, b) === 0 && a.compareBoundaryPoints(Range.END_TO_END, b) === 0;
 
 const overlaps = (a, b) => a.compareBoundaryPoints(Range.START_TO_END, b) > 0 && a.compareBoundaryPoints(Range.END_TO_START, b) < 0;
 
@@ -144,6 +154,28 @@ function removeCharacterBeside(range, direction) {
   if (direction < 0 && at > 0 && LOW_SURROGATE.test(node.data[at])) at -= 1;
   if (LOW_SURROGATE.test(node.data[at + 1] ?? "")) length = 2;
   node.deleteData(at, length);
+}
+
+// One character along the text; past a node's edge it goes on in the next text node, a character in
+// when that node is on the same line, or to the next line's edge.
+// shortcut: steps UTF-16 units, so an emoji takes two presses; step by code point if users ask.
+function moveCaret(root, range, direction) {
+  const { startContainer: node, startOffset: offset } = range;
+  if (node.nodeType !== TEXT_NODE) return;
+  const target = offset + direction;
+  const next = target >= 0 && target <= node.data.length ? null : adjacentTextNode(root, node, direction);
+  if (next) {
+    const sameLine = next.parentElement.closest(LINE_SELECTOR) === node.parentElement.closest(LINE_SELECTOR);
+    const edge = direction < 0 ? next.data.length : 0;
+    range.setStart(next, sameLine ? Math.min(Math.max(edge + direction, 0), next.data.length) : edge);
+  } else if (target >= 0 && target <= node.data.length) range.setStart(node, target);
+  range.collapse(true);
+}
+
+function adjacentTextNode(root, node, direction) {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  walker.currentNode = node;
+  return direction < 0 ? walker.previousNode() : walker.nextNode();
 }
 
 function caretMark(range) {
