@@ -4,6 +4,8 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-05
+
 ### Added
 
 - `Ctrl+D` selects the word at the caret, and each press after adds its next match, as in VS Code. `Ctrl+Shift+L` selects every match. Typing, `Backspace`, `Delete` and paste then change all the selected matches at once; `Esc`, a click or any other key ends it.
@@ -65,7 +67,8 @@ First release of Notelet for Windows.
 - Export and Import of every note, sprint, setting and shortcut as one backup file.
 - Tray menu: the version, Open Notelet, Check for updates, Start with Windows, Help (What's new, Report a bug) and Quit Notelet. Notelet also checks for updates once a day and shows **Restart to update** when one is ready.
 
-[Unreleased]: https://github.com/ttncode/notelet/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/ttncode/notelet/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/ttncode/notelet/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ttncode/notelet/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/ttncode/notelet/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/ttncode/notelet/compare/v0.1.1...v0.1.2
