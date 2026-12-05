@@ -15,7 +15,8 @@ const DEFAULT_HOTKEYS = [
   { group: "Lists", action: "bulleted", label: "Bulleted list", mod: true, shift: true, code: "Digit7" },
   { group: "Lists", action: "dashed", label: "Dashed list", mod: true, shift: true, code: "Digit8" },
   { group: "Lists", action: "numbered", label: "Numbered list", mod: true, shift: true, code: "Digit9" },
-  { group: "Lists", action: "checklist", label: "Checklist", mod: true, shift: true, code: "KeyL" },
+  // Ctrl+Shift+L is VS Code's select all matches.
+  { group: "Lists", action: "checklist", label: "Checklist", mod: true, shift: true, code: "KeyC" },
   { group: "Lists", action: "toggleCheck", label: "Tick / untick checklist item", mod: true, shift: true, code: "KeyU" },
   { group: "Editing", action: "undo", label: "Undo", mod: true, code: "KeyZ" },
   { group: "Editing", action: "redo", label: "Redo", mod: true, shift: true, code: "KeyZ" },
@@ -23,15 +24,16 @@ const DEFAULT_HOTKEYS = [
   // Word's key; nothing selected changes the word at the caret.
   { group: "Editing", action: "changeCase", label: "Change case: lower, UPPER, Title", shift: true, code: "F3" },
   { group: "Editing", action: "pastePlain", label: "Paste as plain text", mod: true, shift: true, code: "KeyV", native: true },
-  { group: "Editing", action: "findInNote", label: "Find in note", mod: true, code: "KeyF" },
+  { group: "Editing", action: "findInNote", label: "Find in note / close find", mod: true, code: "KeyF" },
+  { group: "Editing", action: "selectNextMatch", label: "Select word, again to add the next match", mod: true, code: "KeyD" },
+  { group: "Editing", action: "selectAllMatches", label: "Select all matches", mod: true, shift: true, code: "KeyL" },
   // VS Code's line keys.
   { group: "Lines", action: "copyLine", label: "Copy line (nothing selected)", mod: true, code: "KeyC", native: true },
   { group: "Lines", action: "cutLine", label: "Cut line (nothing selected)", mod: true, code: "KeyX", native: true },
   { group: "Lines", action: "moveLineUp", label: "Move line up", alt: true, code: "ArrowUp" },
   { group: "Lines", action: "moveLineDown", label: "Move line down", alt: true, code: "ArrowDown" },
-  // VS Code's Shift+Alt+arrow is Windows' keyboard-language switch, so this is VS Code's Linux key.
-  { group: "Lines", action: "duplicateLineUp", label: "Duplicate line up", mod: true, alt: true, shift: true, code: "ArrowUp" },
-  { group: "Lines", action: "duplicateLineDown", label: "Duplicate line down", mod: true, alt: true, shift: true, code: "ArrowDown" },
+  { group: "Lines", action: "duplicateLineUp", label: "Duplicate line up", alt: true, shift: true, code: "ArrowUp" },
+  { group: "Lines", action: "duplicateLineDown", label: "Duplicate line down", alt: true, shift: true, code: "ArrowDown" },
   { group: "Lines", action: "insertLineBelow", label: "Insert line below", mod: true, code: "Enter" },
   { group: "Lines", action: "insertLineAbove", label: "Insert line above", mod: true, shift: true, code: "Enter" },
   { group: "Lines", action: "selectLine", label: "Select line, again to add the next", mod: true, code: "KeyL" },
@@ -116,11 +118,13 @@ const CHROME_MOD_SHIFT_KEYS = new Set(["KeyN", "KeyT", "KeyW", "Tab", "KeyQ", "D
 const WINDOWS_ALT_KEYS = new Set(["KeyF", "KeyE", "F4", "Space", "Tab"]);
 // F1 to F12 type nothing, so they work without Ctrl or Alt.
 const FUNCTION_KEY = /^F\d+$/;
+// Windows switches language when Alt+Shift is released alone, so Alt+Shift+arrow still reaches the page, as in VS Code.
+const ARROW_KEY = /^Arrow/;
 
 export function reservedReason(combo, isMac) {
   const label = hotkeyLabel(combo, isMac);
   if (!combo.mod && !combo.alt && !FUNCTION_KEY.test(combo.code)) return `Add ${isMac ? "⌘ or ⌥" : "Ctrl or Alt"}, so the key doesn't just type.`;
-  if (!isMac && combo.alt && combo.shift && !combo.mod) return "Alt+Shift switches the keyboard language on Windows.";
+  if (!isMac && combo.alt && combo.shift && !combo.mod && !ARROW_KEY.test(combo.code)) return "Alt+Shift switches the keyboard language on Windows.";
   if (combo.mod && !combo.alt && (combo.shift ? CHROME_MOD_SHIFT_KEYS : CHROME_MOD_KEYS).has(combo.code)) return `${label} is reserved by the browser engine Notelet runs on.`;
   if (!isMac && combo.alt && !combo.mod && !combo.shift && WINDOWS_ALT_KEYS.has(combo.code)) return `${label} is reserved by Windows or the browser engine.`;
   return null;

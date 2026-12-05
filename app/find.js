@@ -60,7 +60,7 @@ function locate(nodes, { index, atEnd }) {
   return { node: last, offset: last.data.length };
 }
 
-function toRange({ start, end }) {
+export function toRange({ start, end }) {
   const range = document.createRange();
   range.setStart(start.node, start.offset);
   range.setEnd(end.node, end.offset);
@@ -68,7 +68,7 @@ function toRange({ start, end }) {
 }
 
 // The CSS Custom Highlight API paints matches without touching the note's HTML, so saving and undo never see them.
-function paint(name, ranges) {
+export function paint(name, ranges) {
   if (!globalThis.CSS?.highlights) return;
   if (ranges.length === 0) CSS.highlights.delete(name);
   else CSS.highlights.set(name, new Highlight(...ranges));
@@ -108,7 +108,7 @@ function countText(total, index) {
 }
 
 /**
- * The find bar over the note: Ctrl+F opens it, Enter and Shift+Enter step through matches, Esc
+ * The find bar over the note: Ctrl+F opens and closes it, Enter and Shift+Enter step through matches, Esc
  * or Done close it and leave the current match selected. It also shows a notes search's matches
  * in the note opened from the results.
  */
@@ -210,5 +210,5 @@ export function createFind({ bar, editorElement, scroller }) {
     if (isOpen()) update();
   };
 
-  return { open, close, refresh, showSearchMatches, clearSearchMatches };
+  return { open, close, finish, isOpen, refresh, showSearchMatches, clearSearchMatches };
 }
