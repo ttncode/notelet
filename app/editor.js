@@ -310,7 +310,7 @@ export class NoteEditor {
       this.#onEnter(event);
     } else if (event.key === "Tab") {
       this.#onTab(event);
-    } else if (event.key === "ArrowDown" && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
+    } else if ((event.key === "ArrowDown" || event.key === "Enter") && event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey) {
       this.#leaveCodeBlock(event);
     } else if (event.key === " ") {
       this.#onSpace(event);
@@ -329,6 +329,10 @@ export class NoteEditor {
     if (isCharacter) this.#editAllMatches(event, "insertText", () => this.#matches.insert(event.key));
     else if (isPlain && event.key === "Backspace") this.#editAllMatches(event, "deleteContentBackward", () => this.#matches.deleteCharacter(-1));
     else if (isPlain && event.key === "Delete") this.#editAllMatches(event, "deleteContentForward", () => this.#matches.deleteCharacter(1));
+    else if (isPlain && !event.shiftKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+      event.preventDefault();
+      this.#matches.moveCarets(event.key === "ArrowLeft" ? -1 : 1);
+    }
     else if (event.key === "Escape") {
       event.preventDefault();
       this.#matches.end();
