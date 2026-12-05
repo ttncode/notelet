@@ -7,13 +7,13 @@ const key = (code, modifiers = {}) => ({
 });
 
 test("Ctrl is the modifier on Windows and Linux", () => {
-  assert.equal(matchHotkey(key("KeyL", { ctrlKey: true, shiftKey: true }), false), "checklist");
-  assert.equal(matchHotkey(key("KeyL", { metaKey: true, shiftKey: true }), false), null);
+  assert.equal(matchHotkey(key("KeyC", { ctrlKey: true, shiftKey: true }), false), "checklist");
+  assert.equal(matchHotkey(key("KeyC", { metaKey: true, shiftKey: true }), false), null);
 });
 
 test("Cmd is the modifier on Mac and Ctrl does not stand in for it", () => {
-  assert.equal(matchHotkey(key("KeyL", { metaKey: true, shiftKey: true }), true), "checklist");
-  assert.equal(matchHotkey(key("KeyL", { ctrlKey: true, shiftKey: true }), true), null);
+  assert.equal(matchHotkey(key("KeyC", { metaKey: true, shiftKey: true }), true), "checklist");
+  assert.equal(matchHotkey(key("KeyC", { ctrlKey: true, shiftKey: true }), true), null);
 });
 
 test("nothing fires while an IME composition is active", () => {
@@ -24,6 +24,19 @@ test("Chrome-reserved shortcuts use Alt fallbacks that avoid Windows' Alt+Shift 
   assert.equal(matchHotkey(key("KeyT", { altKey: true }), false), "title");
   assert.equal(matchHotkey(key("KeyT", { altKey: true, shiftKey: true }), false), null);
   assert.equal(matchHotkey(key("KeyN", { altKey: true }), false), "newNote");
+});
+
+test("Alt+Shift+arrow duplicates the line, as in VS Code", () => {
+  assert.equal(matchHotkey(key("ArrowUp", { altKey: true, shiftKey: true }), false), "duplicateLineUp");
+  assert.equal(matchHotkey(key("ArrowDown", { altKey: true, shiftKey: true }), true), "duplicateLineDown");
+  assert.equal(matchHotkey(key("ArrowDown", { altKey: true }), false), "moveLineDown");
+});
+
+test("VS Code's match keys: Ctrl+D adds the next match, Ctrl+Shift+L selects them all", () => {
+  assert.equal(matchHotkey(key("KeyD", { ctrlKey: true }), false), "selectNextMatch");
+  assert.equal(matchHotkey(key("KeyL", { ctrlKey: true, shiftKey: true }), false), "selectAllMatches");
+  assert.equal(matchHotkey(key("KeyL", { metaKey: true, shiftKey: true }), true), "selectAllMatches");
+  assert.equal(matchHotkey(key("KeyL", { ctrlKey: true }), false), "selectLine");
 });
 
 test("undo, both redo forms, find in note and search are matched", () => {
@@ -41,8 +54,8 @@ test("shortcuts the browser already handles are not matched", () => {
 
 test("labels use each platform's modifier names", () => {
   const checklist = HOTKEYS.find((hotkey) => hotkey.action === "checklist");
-  assert.equal(hotkeyLabel(checklist, false), "Ctrl+Shift+L");
-  assert.equal(hotkeyLabel(checklist, true), "⌘⇧L");
+  assert.equal(hotkeyLabel(checklist, false), "Ctrl+Shift+C");
+  assert.equal(hotkeyLabel(checklist, true), "⌘⇧C");
 });
 
 test("Alt+S starts a new sprint", () => {
@@ -118,6 +131,7 @@ test("keys the browser or Windows keep, and keys without Ctrl or Alt, are refuse
   assert.match(reservedReason(combo("KeyF", { alt: true }), false), /Windows or the browser engine/);
   assert.match(reservedReason(combo("KeyK", {}), false), /Ctrl or Alt/);
   assert.equal(reservedReason(combo("F3", { shift: true }), false), null);
+  assert.equal(reservedReason(combo("ArrowDown", { alt: true, shift: true }), false), null);
   assert.equal(reservedReason(combo("KeyK", { mod: true, alt: true }), false), null);
 });
 

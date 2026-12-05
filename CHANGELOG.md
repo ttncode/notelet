@@ -4,6 +4,17 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Added
+
+- `Ctrl+D` selects the word at the caret, and each press after adds its next match, as in VS Code. `Ctrl+Shift+L` selects every match. Typing, `Backspace`, `Delete` and paste then change all the selected matches at once; `Esc`, a click or any other key ends it.
+
+### Changed
+
+- Checklist is now `Ctrl+Shift+C` (`⇧⌘C` on Mac), since `Ctrl+Shift+L` selects all matches.
+- `Ctrl+F` closes the find bar when it is open.
+- `->`, `<->`, `=>`, `--`, `...` and the other symbols turn into →, ↔, ≥, — and … as you type the last character, without waiting for `Space`. Typing on extends them (`—` then `>` gives ⟶), and a longer run such as `--->` goes back to what you typed.
+- Duplicate line is now `Alt+Shift+↑↓` (`⌥⇧↑↓` on Mac), as in VS Code. A shortcut you changed yourself keeps your key.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

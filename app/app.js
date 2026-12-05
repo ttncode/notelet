@@ -757,10 +757,10 @@ function clearDropMarks() {
 
 // Each returns false when it does not apply here, so the key keeps its normal meaning.
 const APP_HOTKEYS = {
-  findInNote: () => isPlainNote(notes.get(state.currentId)) && openNote(() => {
+  findInNote: () => (find.isOpen() ? find.finish() : isPlainNote(notes.get(state.currentId)) && openNote(() => {
     layout.showEditor();
     find.open();
-  }),
+  })),
   search: () => showListFrom(() => {
     layout.showList();
     byId("search").focus();

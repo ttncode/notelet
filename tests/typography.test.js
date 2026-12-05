@@ -1,36 +1,55 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isStraightQuote, smartQuote, substitutionBefore } from "../app/typography.js";
+import { isStraightQuote, retypedRun, smartQuote } from "../app/typography.js";
 
-test("arrows, the ellipsis and the em dash replace what was typed", () => {
-  const replaced = (text) => substitutionBefore(text)?.replacement ?? null;
-  assert.equal(replaced("C2 ->"), "→");
-  assert.equal(replaced("C2->"), "→");
-  assert.equal(replaced("back <-"), "←");
-  assert.equal(replaced("A <->"), "↔");
-  assert.equal(replaced("then -->"), "⟶");
-  assert.equal(replaced("from <--"), "⟵");
-  assert.equal(replaced("so ==>"), "⇒");
-  assert.equal(replaced("from <=="), "⇐");
-  assert.equal(replaced("so ===>"), "⟹");
-  assert.equal(replaced("from <==="), "⟸");
-  assert.equal(replaced("A <=>"), "⇔");
-  assert.equal(replaced("A <==>"), "⟺");
-  assert.equal(replaced("A <-->"), "⟷");
-  assert.equal(replaced("a !="), "≠");
-  assert.equal(replaced("a <="), "≤");
-  assert.equal(replaced("a >="), "≥");
-  assert.equal(replaced("a =>"), "≥");
-  assert.equal(replaced("wait..."), "…");
-  assert.equal(replaced("word --"), "—");
+// Types each character of text after before, as the editor does, and returns what the line shows.
+function typeText(text, before = "") {
+  let shown = before;
+  let previous = null;
+  for (const character of text) {
+    shown += character;
+    const change = retypedRun(shown, previous);
+    if (change) shown = shown.slice(0, -change.length) + change.text;
+    previous = change ? change.substitution : null;
+  }
+  return shown;
+}
+
+test("arrows, the ellipsis and the em dash appear as they are typed, without a space", () => {
+  assert.equal(typeText("->", "C2 "), "C2 →");
+  assert.equal(typeText("->", "C2"), "C2→");
+  assert.equal(typeText("<-"), "←");
+  assert.equal(typeText("<->"), "↔");
+  assert.equal(typeText("-->"), "⟶");
+  assert.equal(typeText("<--"), "⟵");
+  assert.equal(typeText("==>"), "⇒");
+  assert.equal(typeText("<=="), "⇐");
+  assert.equal(typeText("===>"), "⟹");
+  assert.equal(typeText("<==="), "⟸");
+  assert.equal(typeText("<=>"), "⇔");
+  assert.equal(typeText("<==>"), "⟺");
+  assert.equal(typeText("<-->"), "⟷");
+  assert.equal(typeText("!="), "≠");
+  assert.equal(typeText("<="), "≤");
+  assert.equal(typeText(">="), "≥");
+  assert.equal(typeText("=>"), "≥");
+  assert.equal(typeText("..."), "…");
+  assert.equal(typeText("--"), "—");
+  assert.equal(typeText("a->b -- c"), "a→b — c");
 });
 
-test("the substitution reports the typed text it replaces", () => {
-  assert.deepEqual(substitutionBefore("A <->"), { typed: "<->", replacement: "↔" });
+test("the substitution reports what was typed, so the next character can extend it", () => {
+  assert.deepEqual(retypedRun("A ->", null), { length: 2, text: "→", substitution: { typed: "->", replacement: "→" } });
+  assert.deepEqual(retypedRun("A —>", { typed: "--", replacement: "—" }), { length: 2, text: "⟶", substitution: { typed: "-->", replacement: "⟶" } });
 });
 
-test("longer runs of the same characters stay as typed", () => {
-  for (const text of ["--->", "<--->", "<===>", "<<=>", "....", "---", "<---", "====>", "<====", ">=>", "<<=", "!!=", "!==", "plain", ""]) assert.equal(substitutionBefore(text), null, text);
+test("longer runs of the same characters go back to what was typed", () => {
+  for (const text of ["--->", "<--->", "<===>", "<<=>", "....", "---", "<---", "====>", "<====", ">=>", "<<=", "!!=", "!=="]) assert.equal(typeText(text), text, text);
+});
+
+test("letters and spaces leave the text as it is", () => {
+  assert.equal(retypedRun("plain", null), null);
+  assert.equal(retypedRun("→ ", { typed: "->", replacement: "→" }), null);
 });
 
 test("a quote opens at a line start or after a space or bracket, and closes elsewhere", () => {

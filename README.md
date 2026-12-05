@@ -128,13 +128,15 @@ Press `Ctrl+/` (`⌘/` on Mac) for the full list, grouped by topic. Every button
 |---|---|---|
 | New note | `Alt+N` | `⌥N` |
 | Open Sprints | `Alt+S` | `⌥S` |
-| Find in the note (Enter / Shift+Enter: next / previous, Esc: done) | `Ctrl+F` | `⌘F` |
+| Find in the note (Enter / Shift+Enter: next / previous, Esc or the key again: done) | `Ctrl+F` | `⌘F` |
+| Select the word, again to add the next match; typing changes all of them (Esc: done) | `Ctrl+D` | `⌘D` |
+| Select all matches of the word or selection | `Ctrl+Shift+L` | `⇧⌘L` |
 | Search notes; the note you open shows the matches | `Ctrl+Shift+F` | `⇧⌘F` |
 | Go to the notes list / the note | `Alt+1` / `Alt+3` | `⌥1` / `⌥3` |
 | Text styles menu | `Alt+A` | `⌥A` |
-| Checklist | `Ctrl+Shift+L` | `⇧⌘L` |
+| Checklist | `Ctrl+Shift+C` | `⇧⌘C` |
 | Block quote | `Ctrl+'` | `⌘'` |
-| Move line / duplicate line | `Alt+↑↓` / `Ctrl+Alt+Shift+↑↓` | `⌥↑↓` / `⌘⌥⇧↑↓` |
+| Move line / duplicate line | `Alt+↑↓` / `Alt+Shift+↑↓` | `⌥↑↓` / `⌥⇧↑↓` |
 | Change case: lower, UPPER, Title | `Shift+F3` | `⇧F3` |
 | Back / Forward | mouse side buttons, `Alt+←` / `Alt+→` | mouse side buttons, `⌘[` / `⌘]` |
 | All shortcuts | `Ctrl+/` | `⌘/` |

@@ -4,7 +4,7 @@ import { codeBlockLines, fenceLanguage, separateCodeBlock, setLanguage, unifyCod
 import { refreshCodeColours } from "./code-highlight.js";
 import { createCodeToolbar } from "./code-toolbar.js";
 import { History } from "./history.js";
-import { matchHotkey } from "./hotkeys.js";
+import { isModifierOnly, matchHotkey } from "./hotkeys.js";
 import {
   ABOVE, BELOW, duplicateLine, endingInsideText, indentCodeLines, indentText, insertLine, leaveCodeBlock, lineOf, moveLines, nextLine, outdentCodeLines, outdentText, previousLine, removeLine,
   pointInCodeLines, selectedLines, splitCodeLines, withoutNextLineStart,
@@ -13,12 +13,13 @@ import {
   blockTagForShortcut, checkboxForShortcut, clearItemState, itemCreatedBySplit, liftListOutOfParagraph, listKindForShortcut,
   removeLeadingText, setBlockType, splitParagraphsIntoItems,
 } from "./lists.js";
+import { createMatchSelection } from "./match-selection.js";
 import { EMPTY_NOTE_HTML } from "./model.js";
 import { linkableUrl, normalizeLineBreaks, plainTextToHtml, sanitizeHtml, sanitizePastedHtml } from "./sanitize.js";
 import {
   caretBlock, caretElement, caretOffset, isCaretAtEndOf, placeCaret, placeCaretAfter, placeCaretAtEnd, placeCaretAtStart, restoreSelection, saveSelection, setCaretOffset,
 } from "./selection.js";
-import { isStraightQuote, smartQuote, substitutionBefore } from "./typography.js";
+import { isStraightQuote, retypedRun, smartQuote } from "./typography.js";
 
 const TYPING_PAUSE_MS = 1000;
 const IME_PROCESS_KEYCODE = 229;
@@ -37,7 +38,7 @@ const INDENT_ACTIONS = { indentLine: "indent", outdentLine: "outdent" };
 const LINE_ACTIONS = new Set([...Object.keys(LINE_DIRECTIONS), ...Object.keys(INDENT_ACTIONS), "selectLine"]);
 const EDITOR_ACTIONS = new Set([
   ...Object.keys(BLOCK_ACTIONS), ...Object.keys(INLINE_ACTIONS), ...LIST_ACTIONS, ...Object.keys(LINE_DIRECTIONS), ...Object.keys(INDENT_ACTIONS),
-  "toggleCheck", "selectLine", "changeCase", "undo", "redo",
+  "toggleCheck", "selectLine", "changeCase", "undo", "redo", "selectNextMatch", "selectAllMatches",
 ]);
 const PASTE_INPUT_TYPES = new Set(["insertFromPaste", "insertFromPasteAsQuotation", "insertFromDrop"]);
 const BURST_KINDS = new Set(["type", "delete"]);
@@ -54,11 +55,14 @@ export class NoteEditor {
   #itemBeforeEnter = null;
   #emptyHtml = EMPTY_NOTE_HTML;
   #codeToolbar;
+  #matches;
+  #lastSubstitution = null;
 
   constructor({ element, isMac, onChange }) {
     this.#element = element;
     this.#isMac = isMac;
     this.#onChange = onChange;
+    this.#matches = createMatchSelection(element);
     this.#codeToolbar = createCodeToolbar({ editorElement: element, onPickLanguage: (block, language) => this.#setCodeLanguage(block, language) });
     document.execCommand("defaultParagraphSeparator", false, "p");
     this.#listen();
@@ -68,6 +72,7 @@ export class NoteEditor {
   // note, a body line under a tracker.
   load(html, { emptyHtml = EMPTY_NOTE_HTML } = {}) {
     this.#emptyHtml = emptyHtml;
+    this.#matches.end();
     this.#element.innerHTML = html;
     this.#history.clear();
     this.#lastInput = { at: 0, kind: "" };
@@ -84,6 +89,7 @@ export class NoteEditor {
     const block = topBlockAtCaret(this.#element);
     const caret = block ? { html: block.outerHTML, index: [...this.#element.children].indexOf(block), offset: caretOffset(block) } : null;
     this.#checkpoint();
+    this.#matches.end();
     this.#element.innerHTML = html;
     this.#savedRange = null;
     refreshCodeColours(this.#element);
@@ -131,6 +137,8 @@ export class NoteEditor {
     this.#restoreSelection();
     if (LINE_ACTIONS.has(action)) this.#splitCodeAtSelection();
     if (action === "selectLine") return this.#selectLine();
+    if (action === "selectNextMatch") return this.#matches.selectNext();
+    if (action === "selectAllMatches") return this.#matches.selectAll();
     this.#checkpoint();
     this.#apply(action);
     this.#changed();
@@ -275,7 +283,10 @@ export class NoteEditor {
     element.addEventListener("keydown", (event) => this.#onKeydown(event));
     element.addEventListener("beforeinput", (event) => this.#onBeforeInput(event));
     element.addEventListener("input", (event) => this.#onInput(event));
-    element.addEventListener("compositionstart", () => this.#checkpoint());
+    element.addEventListener("compositionstart", () => {
+      this.#matches.end();
+      this.#checkpoint();
+    });
     element.addEventListener("compositionend", () => this.#changed());
     element.addEventListener("mousedown", (event) => this.#onMouseDown(event));
     element.addEventListener("click", (event) => this.#onClick(event));
@@ -291,6 +302,7 @@ export class NoteEditor {
   #onKeydown(event) {
     if (event.isComposing || event.keyCode === IME_PROCESS_KEYCODE) return;
     const action = matchHotkey(event, this.#isMac);
+    if (this.#matches.isActive() && this.#editMatches(event, action)) return;
     if (action && EDITOR_ACTIONS.has(action)) {
       event.preventDefault();
       this.run(action);
@@ -305,6 +317,33 @@ export class NoteEditor {
     } else if (isStraightQuote(event.key) && !event.ctrlKey && !event.metaKey) {
       this.#typeSmartQuote(event);
     }
+  }
+
+  // While several matches are selected, typing, Backspace and Delete change them all; any other key ends them.
+  #editMatches(event, action) {
+    if (isModifierOnly(event) || action === "selectNextMatch" || action === "selectAllMatches") return false;
+    const isPlain = !event.ctrlKey && !event.metaKey && !event.altKey;
+    // AltGr comes as Ctrl+Alt on Windows and types characters such as @ on many layouts.
+    const typesText = event.getModifierState("AltGraph") || (!event.ctrlKey && !event.metaKey);
+    const isCharacter = !action && typesText && [...event.key].length === 1;
+    if (isCharacter) this.#editAllMatches(event, "insertText", () => this.#matches.insert(event.key));
+    else if (isPlain && event.key === "Backspace") this.#editAllMatches(event, "deleteContentBackward", () => this.#matches.deleteCharacter(-1));
+    else if (isPlain && event.key === "Delete") this.#editAllMatches(event, "deleteContentForward", () => this.#matches.deleteCharacter(1));
+    else if (event.key === "Escape") {
+      event.preventDefault();
+      this.#matches.end();
+    } else {
+      this.#matches.end();
+      return false;
+    }
+    return true;
+  }
+
+  #editAllMatches(event, inputType, edit) {
+    event.preventDefault();
+    this.#checkpointTyping(inputType);
+    edit();
+    this.#changed();
   }
 
   #onBeforeInput(event) {
@@ -324,6 +363,7 @@ export class NoteEditor {
     if (PASTE_INPUT_TYPES.has(event.inputType)) this.#sanitizeInPlace();
     if (event.inputType === "insertParagraph") this.#uncheckNewItem();
     if (event.inputType === "insertText" && this.#startCodeBlockOnFence()) return;
+    if (event.inputType === "insertText" && [...event.data].length === 1) this.#substituteWhileTyping();
     this.#ensureContent();
     this.#changed();
   }
@@ -425,7 +465,7 @@ export class NoteEditor {
   }
 
   #onSpace(event) {
-    if (this.#applyLineShortcut(event) || this.#substituteBeforeCaret(event)) return;
+    if (this.#applyLineShortcut(event)) return;
     const link = this.#linkifyBeforeCaret();
     if (!link) return;
     event.preventDefault();
@@ -462,22 +502,21 @@ export class NoteEditor {
     return true;
   }
 
-  // "->" then space becomes "→", as macOS Text Replacement does. The space goes in first so
-  // Ctrl+Z gives back what was typed.
-  #substituteBeforeCaret(event) {
-    const { focusNode: node, focusOffset: offset, isCollapsed } = document.getSelection();
-    if (!isCollapsed || node?.nodeType !== Node.TEXT_NODE || !this.#element.contains(node) || node.parentElement.closest(LITERAL_TEXT)) return false;
-    const substitution = substitutionBefore(node.data.slice(0, offset));
-    if (!substitution) return false;
-    event.preventDefault();
-    document.execCommand("insertText", false, " ");
+  // "->" becomes "→" as the ">" is typed, and "—" then ">" becomes "⟶". The typed character goes
+  // in first so Ctrl+Z gives back what was typed.
+  #substituteWhileTyping() {
+    const previous = this.#lastSubstitution;
+    this.#lastSubstitution = null;
+    const { focusNode: text, focusOffset: offset, isCollapsed } = document.getSelection();
+    if (!isCollapsed || text?.nodeType !== Node.TEXT_NODE || !this.#element.contains(text) || text.parentElement.closest(LITERAL_TEXT)) return;
+    const isRightAfter = previous?.text === text && previous.end === offset - 1;
+    const change = retypedRun(text.data.slice(0, offset), isRightAfter ? previous : null);
+    if (!change) return;
     this.#checkpoint();
-    const { focusNode: text, focusOffset: afterSpace } = document.getSelection();
-    const start = afterSpace - 1 - substitution.typed.length;
-    text.replaceData(start, substitution.typed.length, substitution.replacement);
-    placeCaret(text, start + substitution.replacement.length + 1);
-    this.#changed();
-    return true;
+    const start = offset - change.length;
+    text.replaceData(start, change.length, change.text);
+    placeCaret(text, start + change.text.length);
+    if (change.substitution) this.#lastSubstitution = { ...change.substitution, text, end: start + change.text.length };
   }
 
   // macOS smart quotes: the straight quote goes in first so Ctrl+Z gives it back.
@@ -569,6 +608,12 @@ export class NoteEditor {
     if (!html && !text) return;
     event.preventDefault();
     this.#checkpoint();
+    if (this.#matches.isActive() && !text.includes("\n")) {
+      this.#matches.insert(text);
+      this.#changed();
+      return;
+    }
+    this.#matches.end();
     this.#trimSelectionToLine();
     // HTML pasted into code would put a block inside the code line, so code takes only the text.
     const isIntoCode = Boolean(caretElement(this.#element)?.closest("pre"));
