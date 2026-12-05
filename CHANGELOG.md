@@ -4,6 +4,8 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-05
+
 ### Fixed
 
 - With several matches selected (`Ctrl+D`, `Ctrl+Shift+L`), `←` and `→` move every cursor instead of going back to one.
@@ -72,7 +74,8 @@ First release of Notelet for Windows.
 - Export and Import of every note, sprint, setting and shortcut as one backup file.
 - Tray menu: the version, Open Notelet, Check for updates, Start with Windows, Help (What's new, Report a bug) and Quit Notelet. Notelet also checks for updates once a day and shows **Restart to update** when one is ready.
 
-[Unreleased]: https://github.com/ttncode/notelet/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ttncode/notelet/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/ttncode/notelet/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ttncode/notelet/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ttncode/notelet/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/ttncode/notelet/compare/v0.1.2...v0.1.3
