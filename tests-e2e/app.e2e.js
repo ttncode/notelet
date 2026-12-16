@@ -83,6 +83,39 @@ test("Ctrl+F finds in the note, Enter steps and Esc leaves the match selected", 
   assert.equal(await app.execute("return document.activeElement?.id"), "editor");
 });
 
+test("Ctrl+Down and Ctrl+Up scroll the note and leave the caret", async () => {
+  await newNoteInEditor("scroll me");
+  await app.execute("document.getElementById('editor').style.minHeight = '300vh'; document.getElementById('editor-scroll').scrollTop = 0");
+  const caret = "const { anchorNode, anchorOffset } = getSelection(); return [anchorNode.textContent, anchorOffset]";
+  const scrollTop = "return document.getElementById('editor-scroll').scrollTop";
+  const before = await app.execute(caret);
+  await app.press({ mod: true, code: "ArrowDown" });
+  assert.ok(await app.execute(scrollTop) > 0);
+  await app.press({ mod: true, code: "ArrowUp" });
+  assert.equal(await app.execute(scrollTop), 0);
+  assert.deepEqual(await app.execute(caret), before);
+  await app.execute("document.getElementById('editor').style.minHeight = ''");
+});
+
+test("moving a line and undoing scroll the note to the caret", async () => {
+  await newNoteInEditor("follow me");
+  for (let line = 0; line < 60; line += 1) await app.press({ mod: true, code: "Enter" });
+  const isCaretInView = `
+    const { focusNode } = getSelection();
+    const line = (focusNode.nodeType === 1 ? focusNode : focusNode.parentElement).getBoundingClientRect();
+    const view = document.getElementById('editor-scroll').getBoundingClientRect();
+    // The caret is a little shorter than its line.
+    const slack = 4;
+    return line.top >= view.top - slack && line.bottom <= view.bottom + slack`;
+  assert.equal(await app.execute(isCaretInView), true);
+  await app.type("last");
+  for (let step = 0; step < 50; step += 1) await app.press({ alt: true, code: "ArrowUp" });
+  assert.equal(await app.execute(isCaretInView), true);
+  await app.execute("const scroller = document.getElementById('editor-scroll'); scroller.scrollTop = scroller.scrollHeight");
+  await app.press({ mod: true, code: "KeyZ" });
+  assert.equal(await app.execute(isCaretInView), true);
+});
+
 test("Ctrl+Z undoes typing", async () => {
   await newNoteInEditor("undo me");
   const typed = await app.execute("return document.getElementById('editor').innerText");

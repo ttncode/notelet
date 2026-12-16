@@ -137,6 +137,7 @@ Press `Ctrl+/` (`⌘/` on Mac) for the full list, grouped by topic. Every button
 | Checklist | `Ctrl+Shift+C` | `⇧⌘C` |
 | Block quote | `Ctrl+'` | `⌘'` |
 | Move line / duplicate line | `Alt+↑↓` / `Alt+Shift+↑↓` | `⌥↑↓` / `⌥⇧↑↓` |
+| Scroll the note, caret stays | `Ctrl+↑↓` | `⌘↑↓` |
 | Change case: lower, UPPER, Title | `Shift+F3` | `⇧F3` |
 | Back / Forward | mouse side buttons, `Alt+←` / `Alt+→` | mouse side buttons, `⌘[` / `⌘]` |
 | All shortcuts | `Ctrl+/` | `⌘/` |

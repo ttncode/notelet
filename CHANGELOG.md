@@ -4,6 +4,16 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+### Changed
+
+- `Ctrl+↑` and `Ctrl+↓` scroll the note one line and leave the caret where it is, as in VS Code, instead of moving it by paragraph.
+
+### Fixed
+
+- Moving, duplicating, inserting, indenting or selecting lines, and Undo and Redo, scroll the note to keep the caret in view.
+
 ## [0.3.1] - 2026-12-05
 
 ### Fixed
@@ -74,7 +84,8 @@ First release of Notelet for Windows.
 - Export and Import of every note, sprint, setting and shortcut as one backup file.
 - Tray menu: the version, Open Notelet, Check for updates, Start with Windows, Help (What's new, Report a bug) and Quit Notelet. Notelet also checks for updates once a day and shows **Restart to update** when one is ready.
 
-[Unreleased]: https://github.com/ttncode/notelet/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/ttncode/notelet/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ttncode/notelet/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/ttncode/notelet/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ttncode/notelet/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ttncode/notelet/compare/v0.1.3...v0.2.0

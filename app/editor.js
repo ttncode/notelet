@@ -35,6 +35,7 @@ const LINE_DIRECTIONS = {
   moveLineUp: ABOVE, moveLineDown: BELOW, duplicateLineUp: ABOVE, duplicateLineDown: BELOW, insertLineAbove: ABOVE, insertLineBelow: BELOW,
 };
 const INDENT_ACTIONS = { indentLine: "indent", outdentLine: "outdent" };
+const SCROLL_DIRECTIONS = { scrollUp: -1, scrollDown: 1 };
 const LINE_ACTIONS = new Set([...Object.keys(LINE_DIRECTIONS), ...Object.keys(INDENT_ACTIONS), "selectLine"]);
 const EDITOR_ACTIONS = new Set([
   ...Object.keys(BLOCK_ACTIONS), ...Object.keys(INLINE_ACTIONS), ...LIST_ACTIONS, ...Object.keys(LINE_DIRECTIONS), ...Object.keys(INDENT_ACTIONS),
@@ -136,12 +137,17 @@ export class NoteEditor {
     if (action === "redo") return this.#redo();
     this.#restoreSelection();
     if (LINE_ACTIONS.has(action)) this.#splitCodeAtSelection();
-    if (action === "selectLine") return this.#selectLine();
+    if (action === "selectLine") {
+      this.#selectLine();
+      this.#scrollToCaret();
+      return;
+    }
     if (action === "selectNextMatch") return this.#matches.selectNext();
     if (action === "selectAllMatches") return this.#matches.selectAll();
     this.#checkpoint();
     this.#apply(action);
     this.#changed();
+    if (LINE_ACTIONS.has(action)) this.#scrollToCaret();
   }
 
   #apply(action) {
@@ -302,6 +308,12 @@ export class NoteEditor {
   #onKeydown(event) {
     if (event.isComposing || event.keyCode === IME_PROCESS_KEYCODE) return;
     const action = matchHotkey(event, this.#isMac);
+    // Before the match check: scrolling keeps several selected matches.
+    if (Object.hasOwn(SCROLL_DIRECTIONS, action ?? "")) {
+      event.preventDefault();
+      this.#scrollLine(SCROLL_DIRECTIONS[action]);
+      return;
+    }
     if (this.#matches.isActive() && this.#editMatches(event, action)) return;
     if (action && EDITOR_ACTIONS.has(action)) {
       event.preventDefault();
@@ -317,6 +329,26 @@ export class NoteEditor {
     } else if (isStraightQuote(event.key) && !event.ctrlKey && !event.metaKey) {
       this.#typeSmartQuote(event);
     }
+  }
+
+  #scrollLine(direction) {
+    const lineHeight = parseFloat(getComputedStyle(this.#element).lineHeight);
+    this.#element.closest(".editor-scroll").scrollBy({ top: direction * lineHeight });
+  }
+
+  // The browser scrolls to the caret for its own edits, not for ones made from script.
+  #scrollToCaret() {
+    const line = caretElement(this.#element);
+    if (!line) return;
+    const { focusNode, focusOffset } = document.getSelection();
+    const range = document.createRange();
+    range.setStart(focusNode, focusOffset);
+    // A caret on an empty line, or after a line's last node, has no box of its own.
+    const caret = range.getClientRects()[0] ?? line.getBoundingClientRect();
+    const scroller = this.#element.closest(".editor-scroll");
+    const view = scroller.getBoundingClientRect();
+    if (caret.bottom > view.bottom) scroller.scrollBy({ top: caret.bottom - view.bottom });
+    else if (caret.top < view.top) scroller.scrollBy({ top: caret.top - view.top });
   }
 
   // While several matches are selected, typing, Backspace and Delete change them all; any other key ends them.
@@ -800,6 +832,7 @@ export class NoteEditor {
     setCaretOffset(this.#element, snapshot.caret);
     this.#lastInput = { at: 0, kind: "" };
     this.#changed();
+    this.#scrollToCaret();
   }
 
   #rememberSelection() {
