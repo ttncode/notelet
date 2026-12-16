@@ -50,6 +50,8 @@ const DEFAULT_HOTKEYS = [
   { group: "Navigate", action: "search", label: "Search notes", mod: true, shift: true, code: "KeyF" },
   { group: "Navigate", action: "search", label: "Search notes", alt: true, code: "Digit2" },
   { group: "Navigate", action: "focusEditor", label: "Go to note", alt: true, code: "Digit3" },
+  { group: "Navigate", action: "scrollUp", label: "Scroll note up, caret stays", mod: true, code: "ArrowUp" },
+  { group: "Navigate", action: "scrollDown", label: "Scroll note down, caret stays", mod: true, code: "ArrowDown" },
   { group: "Navigate", action: "toggleSidebar", label: "Show / hide notes list", alt: true, code: "Digit0" },
   { group: "Navigate", action: "deletedView", label: "Recently Deleted / back to notes", alt: true, code: "KeyR" },
   { group: "Sprints", action: "newSprint", label: "Open Sprints", alt: true, code: "KeyS" },

@@ -4,6 +4,14 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+- `Ctrl+↑` and `Ctrl+↓` scroll the note one line and leave the caret where it is, as in VS Code, instead of moving it by paragraph.
+
+### Fixed
+
+- Moving, duplicating, inserting, indenting or selecting lines, and Undo and Redo, scroll the note to keep the caret in view.
+
 ## [0.3.1] - 2026-12-05
 
 ### Fixed

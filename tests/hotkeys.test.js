@@ -32,6 +32,12 @@ test("Alt+Shift+arrow duplicates the line, as in VS Code", () => {
   assert.equal(matchHotkey(key("ArrowDown", { altKey: true }), false), "moveLineDown");
 });
 
+test("Ctrl+arrow scrolls the note; with Shift it stays the browser's paragraph selection", () => {
+  assert.equal(matchHotkey(key("ArrowUp", { ctrlKey: true }), false), "scrollUp");
+  assert.equal(matchHotkey(key("ArrowDown", { ctrlKey: true }), false), "scrollDown");
+  assert.equal(matchHotkey(key("ArrowDown", { ctrlKey: true, shiftKey: true }), false), null);
+});
+
 test("VS Code's match keys: Ctrl+D adds the next match, Ctrl+Shift+L selects them all", () => {
   assert.equal(matchHotkey(key("KeyD", { ctrlKey: true }), false), "selectNextMatch");
   assert.equal(matchHotkey(key("KeyL", { ctrlKey: true, shiftKey: true }), false), "selectAllMatches");
