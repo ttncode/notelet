@@ -4,6 +4,14 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- `Ctrl+Shift+U` (`⇧⌘U` on Mac), or a click on the circle of a selected item, ticks or unticks every selected checklist item instead of one.
+- Duplicate line copies every selected line and keeps the selection, instead of copying only the last one.
+- Indent, outdent and the list buttons act on every selected line when the selection mixes list items and body text. Before, some lines were skipped, turned into quotes or dropped out of their list.
+- Move line works when the selection holds an item and its nested items.
+- Styles and ticks leave out a parent item when the selection starts in its nested items.
+
 ## [0.4.0] - 2026-12-16
 
 ### Changed
