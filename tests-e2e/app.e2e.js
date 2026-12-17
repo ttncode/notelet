@@ -116,6 +116,41 @@ test("moving a line and undoing scroll the note to the caret", async () => {
   assert.equal(await app.execute(isCaretInView), true);
 });
 
+test("every selected line is ticked, duplicated and listed together", async () => {
+  await newNoteInEditor("lines");
+  const item = (text) => `<li data-checked="true">${text}</li>`;
+  const select = (html) => app.execute(`
+    const editor = document.getElementById('editor');
+    editor.innerHTML = ${JSON.stringify(html)};
+    const [first, last] = editor.querySelectorAll('.from, .to');
+    getSelection().setBaseAndExtent(first.firstChild, 0, last.firstChild, 1);
+    editor.querySelectorAll('.from, .to').forEach((line) => line.removeAttribute('class'))`);
+  const checks = "return [...document.querySelectorAll('#editor li')].map((item) => item.dataset.checked).join()";
+  const lines = "return [...document.querySelectorAll('#editor p, #editor li')].map((line) => line.tagName + line.textContent).join()";
+  const selected = (text, end) => item(text).replace("<li", `<li class="${end}"`);
+
+  await select(`<ul class="checklist">${item("a")}${selected("b", "from")}${selected("c", "to")}</ul>`);
+  await app.press({ mod: true, shift: true, code: "KeyU" });
+  assert.equal(await app.execute(checks), "true,false,false");
+  await app.press({ mod: true, shift: true, code: "KeyU" });
+  assert.equal(await app.execute(checks), "true,true,true");
+  await app.execute(`
+    const circle = document.querySelectorAll('#editor li')[1];
+    const { left, top } = circle.getBoundingClientRect();
+    circle.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, clientX: left + 5, clientY: top + 5 }))`);
+  assert.equal(await app.execute(checks), "true,false,false");
+
+  await select('<p class="from">a</p><p class="to">b</p><p>c</p>');
+  await app.press({ alt: true, shift: true, code: "ArrowDown" });
+  assert.equal(await app.execute(lines), "Pa,Pb,Pa,Pb,Pc");
+
+  await select(`<ul class="checklist">${item("a")}${selected("b", "from")}</ul><p class="to">c</p>`);
+  await app.press({ mod: true, shift: true, code: "KeyC" });
+  assert.equal(await app.execute(lines), "LIa,LIb,LIc");
+  assert.equal(await app.execute(checks), "true,true,false");
+  assert.equal(await app.execute("return getSelection().toString()"), "b\nc");
+});
+
 test("Ctrl+Z undoes typing", async () => {
   await newNoteInEditor("undo me");
   const typed = await app.execute("return document.getElementById('editor').innerText");

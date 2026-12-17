@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseHtml } from "../app/model.js";
 import {
-  ABOVE, BELOW, duplicateLine, indentText, insertLine, leaveCodeBlock, lineOf, moveLines, nextLine, outdentText, pointInCodeLines, previousLine, removeLine, splitCodeLines,
+  ABOVE, BELOW, duplicateLines, indentText, insertLine, leaveCodeBlock, lineOf, moveLines, nextLine, outdentText, pointInCodeLines, previousLine, removeLine, splitCodeLines,
 } from "../app/lines.js";
 
 const NOTE = "<h1>Title</h1><p>one</p><ul class=\"checklist\"><li data-checked=\"true\">a<ul><li>nested</li></ul></li><li data-checked=\"false\">b</li></ul><p>two</p>";
@@ -21,11 +21,28 @@ test("a line moves past its neighbour and stays put at an edge", () => {
 
 test("a duplicate keeps the line's style, ticks and nested items", () => {
   const body = note();
-  const copy = duplicateLine(line(body, "a"), BELOW);
-  assert.equal(copy.outerHTML, line(body, "a").outerHTML);
-  assert.equal(copy.previousElementSibling, line(body, "a"));
-  assert.equal(duplicateLine(line(body, "Title"), ABOVE), body.firstChild);
+  const original = line(body, "a");
+  duplicateLines([original], BELOW);
+  assert.equal(original.previousElementSibling.outerHTML, original.outerHTML);
+  const title = line(body, "Title");
+  duplicateLines([title], ABOVE);
+  assert.equal(title, body.firstChild);
   assert.match(body.innerHTML, /^<h1>Title<\/h1><h1>Title<\/h1><p>one/);
+});
+
+test("selected lines are duplicated together, each list's items in their own list", () => {
+  const body = note("<p>a</p><p>b</p><ul><li>c<ul><li>nested</li></ul></li><li>d</li></ul>");
+  const lines = [line(body, "a"), line(body, "b"), line(body, "c"), line(body, "nested")];
+  duplicateLines(lines, BELOW);
+  const item = "<li>c<ul><li>nested</li></ul></li>";
+  assert.equal(body.innerHTML, `<p>a</p><p>b</p><p>a</p><p>b</p><ul>${item}${item}<li>d</li></ul>`);
+  assert.equal(body.children[2], lines[0]);
+});
+
+test("an item selected with its nested items moves with them", () => {
+  const body = note("<ul><li>a<ul><li>nested</li></ul></li><li>b</li></ul>");
+  assert.equal(moveLines([line(body, "a"), line(body, "nested")], BELOW), true);
+  assert.equal(body.innerHTML, "<ul><li>b</li><li>a<ul><li>nested</li></ul></li></ul>");
 });
 
 test("an inserted line is an empty item in a list, unticked in a checklist, and a body line elsewhere", () => {
@@ -109,11 +126,11 @@ test("code moved into a touching block steps over the block start first, then mo
 
 test("a copy of a block's first line, or a line inserted above it, starts the block in its place", () => {
   const body = note('<pre>a</pre><pre data-block-start="">b</pre>');
-  duplicateLine(body.querySelectorAll("pre")[1], ABOVE);
+  duplicateLines([body.querySelectorAll("pre")[1]], ABOVE);
   assert.equal(codeBlocks(body), "a |b b");
   insertLine(body.querySelectorAll("pre")[1], ABOVE);
   assert.equal(codeBlocks(body), "a | b b");
-  duplicateLine(body.querySelectorAll("pre")[1], BELOW);
+  duplicateLines([body.querySelectorAll("pre")[1]], BELOW);
   assert.equal(codeBlocks(body), "a |  b b");
 });
 

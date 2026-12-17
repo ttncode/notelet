@@ -17,7 +17,7 @@ const DEFAULT_HOTKEYS = [
   { group: "Lists", action: "numbered", label: "Numbered list", mod: true, shift: true, code: "Digit9" },
   // Ctrl+Shift+L is VS Code's select all matches.
   { group: "Lists", action: "checklist", label: "Checklist", mod: true, shift: true, code: "KeyC" },
-  { group: "Lists", action: "toggleCheck", label: "Tick / untick checklist item", mod: true, shift: true, code: "KeyU" },
+  { group: "Lists", action: "toggleCheck", label: "Tick / untick checklist items", mod: true, shift: true, code: "KeyU" },
   { group: "Editing", action: "undo", label: "Undo", mod: true, code: "KeyZ" },
   { group: "Editing", action: "redo", label: "Redo", mod: true, shift: true, code: "KeyZ" },
   { group: "Editing", action: "redo", label: "Redo", mod: true, code: "KeyY" },

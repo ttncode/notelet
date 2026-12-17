@@ -6,8 +6,8 @@ import { createCodeToolbar } from "./code-toolbar.js";
 import { History } from "./history.js";
 import { isModifierOnly, matchHotkey } from "./hotkeys.js";
 import {
-  ABOVE, BELOW, duplicateLine, endingInsideText, indentCodeLines, indentText, insertLine, leaveCodeBlock, lineOf, moveLines, nextLine, outdentCodeLines, outdentText, previousLine, removeLine,
-  pointInCodeLines, selectedLines, splitCodeLines, withoutNextLineStart,
+  ABOVE, BELOW, duplicateLines, endingInsideText, indentCodeLines, indentText, insertLine, leaveCodeBlock, lineOf, moveLines, nextLine, outdentCodeLines, outdentText, previousLine, removeLine,
+  pointInCodeLines, selectedLines, splitCodeLines, withoutNestedLines, withoutNextLineStart,
 } from "./lines.js";
 import {
   blockTagForShortcut, checkboxForShortcut, clearItemState, itemCreatedBySplit, liftListOutOfParagraph, listKindForShortcut,
@@ -156,18 +156,16 @@ export class NoteEditor {
     if (LIST_ACTIONS.has(action)) return this.#keepCaretInBlock(() => this.#toggleList(action));
     if (Object.hasOwn(LINE_DIRECTIONS, action)) return this.#editLine(action, LINE_DIRECTIONS[action]);
     if (Object.hasOwn(INDENT_ACTIONS, action)) return this.#indentLine(INDENT_ACTIONS[action]);
-    if (action === "toggleCheck") return this.#toggleCheckAtCaret();
+    if (action === "toggleCheck") return this.#toggleSelectedChecks();
     if (action === "changeCase") return this.#changeCase();
     throw new Error(`Unknown editor action: ${action}`);
   }
 
   #editLine(action, direction) {
     if (action.startsWith("moveLine")) return this.#moveSelectedLines(direction);
+    if (action.startsWith("duplicateLine")) return duplicateLines(this.#selectedLines(), direction);
     const line = caretBlock(this.#element);
-    if (!line) return;
-    const offset = caretOffset(line);
-    if (action.startsWith("insertLine")) placeCaretAtStart(insertLine(line, direction));
-    else setCaretOffset(duplicateLine(line, direction), offset);
+    if (line) placeCaretAtStart(insertLine(line, direction));
   }
 
   #moveSelectedLines(direction) {
@@ -187,12 +185,16 @@ export class NoteEditor {
 
   // In a list this nests the item like Tab; elsewhere it adds or removes a leading tab.
   #indentLine(command) {
-    if (caretElement(this.#element)?.closest("li")) {
-      document.execCommand(command);
-      this.#matchNestedListKind();
-      return;
-    }
     const lines = this.#selectedLines();
+    const listLines = lines.filter((line) => line.closest("li"));
+    this.#indentTextLines(command, lines.filter((line) => !listLines.includes(line)));
+    if (listLines.length === 0) return;
+    if (listLines.length === lines.length) document.execCommand(command);
+    else this.#runOnEachLine(command, withoutNestedLines(listLines));
+    this.#matchNestedListKind();
+  }
+
+  #indentTextLines(command, lines) {
     const selection = document.getSelection();
     if (lines.length > 1 || !selection.isCollapsed) {
       const range = selection.getRangeAt(0);
@@ -213,6 +215,29 @@ export class NoteEditor {
     } else if (outdentText(line)) {
       setCaretOffset(line, Math.max(0, offset - 1));
     }
+  }
+
+  // Chrome treats list and body lines under one selection differently, so each line gets its own
+  // command. It also makes new text nodes, so the selection is put back by its place in the line.
+  // Returns the line that came out of each.
+  #runOnEachLine(command, lines) {
+    const { anchorNode, anchorOffset, focusNode, focusOffset } = document.getSelection();
+    const ends = [[anchorNode, anchorOffset], [focusNode, focusOffset]].map(([node, offset]) => {
+      const line = lineOf(this.#element, node);
+      return { line, textOffset: line ? textOffsetIn(line, node, offset) : 0 };
+    });
+    const replaced = new Map();
+    for (const line of lines) {
+      document.getSelection().selectAllChildren(line);
+      document.execCommand(command);
+      replaced.set(line, caretBlock(this.#element) ?? line);
+    }
+    const [anchor, focus] = ends.map(({ line, textOffset }) => {
+      const current = replaced.get(line) ?? line;
+      return current?.isConnected ? pointInCodeLines([current], textOffset) : null;
+    });
+    if (anchor && focus) document.getSelection().setBaseAndExtent(anchor.node, anchor.offset, focus.node, focus.offset);
+    return [...replaced.values()];
   }
 
   // Changes the selected text, or the word at the caret, and keeps the selection or caret.
@@ -257,7 +282,7 @@ export class NoteEditor {
     if (!selection.rangeCount || !this.#element.contains(selection.anchorNode)) return;
     const ends = [[selection.anchorNode, selection.anchorOffset], [selection.focusNode, selection.focusOffset]].map(([node, offset]) => {
       const block = lineOf(this.#element, node);
-      return block?.tagName === "PRE" ? { block, textOffset: codeTextOffset(block, node, offset) } : { node, offset };
+      return block?.tagName === "PRE" ? { block, textOffset: textOffsetIn(block, node, offset) } : { node, offset };
     });
     const blocks = [...new Set(ends.map((end) => end.block).filter(Boolean))];
     if (blocks.length === 0) return;
@@ -582,7 +607,8 @@ export class NoteEditor {
     if (event.clientX - item.getBoundingClientRect().left > circleWidth) return;
     event.preventDefault();
     this.#checkpoint();
-    toggleChecked(item);
+    const selected = this.#selectedChecklistItems();
+    setChecked(selected.includes(item) ? selected : [item], !isChecked(item));
     this.#changed();
   }
 
@@ -718,22 +744,31 @@ export class NoteEditor {
     restoreSelection(saved, new Map(lines.map((line) => [line, setBlockType(line, tag)])));
   }
 
+  // Turns the list off only when every selected line is already in a list of this kind.
   #toggleList(kind) {
-    const current = caretElement(this.#element)?.closest("ul,ol");
-    if (current && listKind(current) === kind) {
-      document.execCommand(listCommand(current));
+    const command = kind === "numbered" ? "insertOrderedList" : "insertUnorderedList";
+    const isOfKind = (line) => listOf(line) !== null && listKind(listOf(line)) === kind;
+    const selected = this.#selectedLines();
+    if (selected.length > 0 && selected.every(isOfKind)) {
+      document.execCommand(command);
       return;
     }
-    if (!current) this.#retype(this.#selectedLines().filter((line) => !LIST_READY_TAGS.has(line.tagName)), "p");
-    if (!current || (current.tagName === "OL") !== (kind === "numbered")) {
-      document.execCommand(kind === "numbered" ? "insertOrderedList" : "insertUnorderedList");
-    }
-    const list = caretElement(this.#element)?.closest("ul,ol");
-    if (!list) return;
-    applyListKind(list, kind);
+    this.#retype(selected.filter((line) => !LIST_READY_TAGS.has(line.tagName)), "p");
+    const lists = new Set(this.#putLinesInList(command).map(listOf).filter(Boolean));
+    for (const list of lists) applyListKind(list, kind);
     const saved = saveSelection();
-    liftListOutOfParagraph(list);
+    lists.forEach(liftListOutOfParagraph);
     restoreSelection(saved);
+  }
+
+  // Chrome would take lines already in such a list out of it, so those are left alone.
+  #putLinesInList(command) {
+    const lines = this.#selectedLines();
+    const isInList = (line) => listOf(line) !== null && listCommand(listOf(line)) === command;
+    const listed = lines.filter(isInList);
+    if (listed.length > 0) return [...listed, ...this.#runOnEachLine(command, lines.filter((line) => !isInList(line)))];
+    document.execCommand(command);
+    return this.#selectedLines();
   }
 
   // Chrome's list and block commands rebuild the line and drop the caret at its start.
@@ -746,14 +781,20 @@ export class NoteEditor {
   }
 
   #matchNestedListKind() {
-    const list = caretElement(this.#element)?.closest("ul,ol");
-    const parent = list?.parentElement?.closest("ul,ol");
-    if (list && parent && parent.tagName === list.tagName) applyListKind(list, listKind(parent));
+    for (const list of new Set(withoutNestedLines(this.#selectedLines()).map(listOf))) {
+      const parent = list?.parentElement.closest("ul,ol");
+      if (parent && parent.tagName === list.tagName) applyListKind(list, listKind(parent));
+    }
   }
 
-  #toggleCheckAtCaret() {
-    const item = caretElement(this.#element)?.closest(CHECKLIST_ITEM);
-    if (item) toggleChecked(item);
+  // Ticks every selected item, or unticks them when all are ticked.
+  #toggleSelectedChecks() {
+    const items = this.#selectedChecklistItems();
+    setChecked(items, !items.every(isChecked));
+  }
+
+  #selectedChecklistItems() {
+    return [...new Set(this.#selectedLines().map((line) => line.closest(CHECKLIST_ITEM)).filter(Boolean))];
   }
 
   #uncheckNewItem() {
@@ -871,6 +912,8 @@ export class NoteEditor {
 
 const isBodyLine = (block) => block.tagName === "P" || block.tagName === "DIV";
 
+const listOf = (line) => line.closest("ul,ol");
+
 function listKind(list) {
   if (list.tagName === "OL") return "numbered";
   if (list.classList.contains("checklist")) return "checklist";
@@ -889,8 +932,10 @@ function applyListKind(list, kind) {
   }
 }
 
-function toggleChecked(item) {
-  item.setAttribute("data-checked", item.getAttribute("data-checked") === "true" ? "false" : "true");
+const isChecked = (item) => item.getAttribute("data-checked") === "true";
+
+function setChecked(items, checked) {
+  for (const item of items) item.setAttribute("data-checked", String(checked));
 }
 
 // The text inside range, each part split off into its own text node so it can change alone.
@@ -916,7 +961,7 @@ function isRangeEndAtEndOf(range, element) {
 }
 
 // Each break counts as one character, as pointInCodeLines expects.
-function codeTextOffset(block, node, offset) {
+function textOffsetIn(block, node, offset) {
   const before = document.createRange();
   before.setStart(block, 0);
   before.setEnd(node, offset);

@@ -4,6 +4,16 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-17
+
+### Fixed
+
+- `Ctrl+Shift+U` (`⇧⌘U` on Mac), or a click on the circle of a selected item, ticks or unticks every selected checklist item instead of one.
+- Duplicate line copies every selected line and keeps the selection, instead of copying only the last one.
+- Indent, outdent and the list buttons act on every selected line when the selection mixes list items and body text. Before, some lines were skipped, turned into quotes or dropped out of their list.
+- Move line works when the selection holds an item and its nested items.
+- Styles and ticks leave out a parent item when the selection starts in its nested items.
+
 ## [0.4.0] - 2026-12-16
 
 ### Changed
@@ -84,7 +94,8 @@ First release of Notelet for Windows.
 - Export and Import of every note, sprint, setting and shortcut as one backup file.
 - Tray menu: the version, Open Notelet, Check for updates, Start with Windows, Help (What's new, Report a bug) and Quit Notelet. Notelet also checks for updates once a day and shows **Restart to update** when one is ready.
 
-[Unreleased]: https://github.com/ttncode/notelet/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ttncode/notelet/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/ttncode/notelet/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/ttncode/notelet/compare/v0.3.1...v0.4.0
 [0.3.1]: https://github.com/ttncode/notelet/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/ttncode/notelet/compare/v0.2.0...v0.3.0

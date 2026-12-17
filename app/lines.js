@@ -11,7 +11,8 @@ const TEXT_NODE = 3;
 const ELEMENT_NODE = 1;
 
 // Lines move past their neighbour in the same list or at the top level; at an edge they stay.
-export function moveLines(lines, direction) {
+export function moveLines(selected, direction) {
+  const lines = withoutNestedLines(selected);
   if (lines.length === 0 || lines.some((line) => line.parentElement !== lines[0].parentElement)) return false;
   const neighbour = direction === ABOVE ? lines[0].previousElementSibling : lines.at(-1).nextElementSibling;
   if (!neighbour) return false;
@@ -32,10 +33,29 @@ function crossCodeBlockStart(lines, neighbour, direction) {
   return true;
 }
 
-export function duplicateLine(line, direction) {
-  const copy = line.cloneNode(true);
-  insertBeside(line, copy, direction);
-  return copy;
+// The copies go on the other side of the lines, so the selection stays on the lines and ends up
+// where the duplicate belongs. Lines of different lists are copied beside their own neighbours.
+export function duplicateLines(selected, direction) {
+  for (const lines of groupByParent(withoutNestedLines(selected))) {
+    const copies = lines.map((line) => line.cloneNode(true));
+    if (direction === ABOVE) lines.at(-1).after(...copies);
+    else lines[0].before(...copies);
+    joinBlockAbove(direction === ABOVE ? copies[0] : lines[0]);
+  }
+}
+
+function groupByParent(lines) {
+  const groups = [];
+  for (const line of lines) {
+    if (groups.at(-1)?.[0].parentElement === line.parentElement) groups.at(-1).push(line);
+    else groups.push([line]);
+  }
+  return groups;
+}
+
+// Nested items go along with the item they are in.
+export function withoutNestedLines(lines) {
+  return lines.filter((line) => !lines.some((other) => other !== line && other.contains(line)));
 }
 
 // A list item gets an empty item of the same list, a code line an empty code line of the same
@@ -234,20 +254,24 @@ export function endingInsideText(range) {
 
 const LINE_OR_LIST = `${LINE_SELECTOR},ul,ol`;
 const isLineOrList = (node) => node.nodeType === ELEMENT_NODE && node.matches(LINE_OR_LIST);
-const onlyHoldsLines = (line) => line.hasChildNodes() && [...line.childNodes].every(isLineOrList);
-const selectionIsInside = (node, range) => isLineOrList(node) && node.contains(range.startContainer) && node.contains(range.endContainer);
 
-// A list item is left out when only items nested inside it are selected.
+// A line counts when its own text is in the range: a list item is left out when only items nested
+// inside it are selected.
 export function selectedLines(root, range) {
   const trimmed = withoutNextLineStart(root, range);
-  return [...root.querySelectorAll(LINE_SELECTOR)].filter((line) => trimmed.intersectsNode(line)
-    && !onlyHoldsLines(line) && ![...line.children].some((child) => selectionIsInside(child, trimmed)));
+  return [...root.querySelectorAll(LINE_SELECTOR)].filter((line) => {
+    if (!line.hasChildNodes()) return trimmed.intersectsNode(line);
+    return [...line.childNodes].some((node) => !isLineOrList(node) && trimmed.intersectsNode(node));
+  });
 }
 
-// A copy of a block's first line goes in as one line, so only the upper of the two starts the block.
 function insertBeside(line, added, direction) {
   if (direction === ABOVE) line.before(added);
   else line.after(added);
-  const lower = direction === ABOVE ? line : added;
+  joinBlockAbove(direction === ABOVE ? line : added);
+}
+
+// A line added beside a block's first line joins that block, so only the upper of the two starts it.
+function joinBlockAbove(lower) {
   lower.removeAttribute(BLOCK_START);
 }

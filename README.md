@@ -135,6 +135,7 @@ Press `Ctrl+/` (`⌘/` on Mac) for the full list, grouped by topic. Every button
 | Go to the notes list / the note | `Alt+1` / `Alt+3` | `⌥1` / `⌥3` |
 | Text styles menu | `Alt+A` | `⌥A` |
 | Checklist | `Ctrl+Shift+C` | `⇧⌘C` |
+| Tick / untick the checklist item, or every selected one | `Ctrl+Shift+U` | `⇧⌘U` |
 | Block quote | `Ctrl+'` | `⌘'` |
 | Move line / duplicate line | `Alt+↑↓` / `Alt+Shift+↑↓` | `⌥↑↓` / `⌥⇧↑↓` |
 | Scroll the note, caret stays | `Ctrl+↑↓` | `⌘↑↓` |
