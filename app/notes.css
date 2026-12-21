@@ -182,7 +182,7 @@ body:not(.viewing-deleted) #recover-button { display: none; }
 .editor { min-height: 60vh; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; caret-color: var(--accent); }
 .editor h1 { margin: 1.25rem 0 0.6rem; font-size: 1.65rem; font-weight: 700; line-height: 1.25; }
 .editor h2 { margin: 1.1rem 0 0.45rem; font-size: 1.3rem; font-weight: 700; line-height: 1.3; }
-.editor h3 { margin: 0.9rem 0 0.35rem; font-size: 1rem; font-weight: 700; }
+.editor h3 { margin: 0.9rem 0 0.35rem; font-size: 1.15rem; font-weight: 700; }
 .editor > :first-child { margin-top: 0; }
 .editor p { margin: 0; }
 /* Monostyled lines in a row read as one rounded block, as in Notes. */
