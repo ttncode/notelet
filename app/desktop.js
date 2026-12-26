@@ -21,6 +21,11 @@ export function createFileArea(invoke) {
   const write = async (change) => {
     await load();
     const changes = change(data);
+    if (Object.keys(changes).length === 0) {
+      await writes;
+      // A failed write left the file behind the map, so this one still has to run.
+      if (lastWriteSucceeded) return;
+    }
     const snapshot = structuredClone(data);
     const done = writes.then(() => invoke("storage_save", { data: snapshot }));
     writes = done.then(() => { lastWriteSucceeded = true; }, () => { lastWriteSucceeded = false; });

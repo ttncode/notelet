@@ -35,12 +35,24 @@ export const notePreview = (html) => noteLines(html)[1] ?? FALLBACK_PREVIEW;
 export const noteText = (html) => noteLines(html).join("\n");
 export const isEmptyNote = (html) => noteLines(html).length === 0;
 
+const linesByNote = new WeakMap();
+
+// The list and the search ask for every note's lines on each keystroke. A note object is
+// replaced, never changed, when its text changes, so its lines are parsed once.
+function linesOfNote(note) {
+  if (!linesByNote.has(note)) linesByNote.set(note, noteLines(note.html));
+  return linesByNote.get(note);
+}
+
+export const notePreviewOf = (note) => linesOfNote(note)[1] ?? FALLBACK_PREVIEW;
+export const noteTextOf = (note) => linesOfNote(note).join("\n");
+
 // A tracker or the Sprints board keeps its content outside the note text, so empty text does not make it blank.
-export const isBlankNote = (note) => !note.sprint && !note.board && isEmptyNote(note.html);
+export const isBlankNote = (note) => !note.sprint && !note.board && linesOfNote(note).length === 0;
 
 export function noteTitleOf(note) {
   if (note.board) return BOARD_TITLE;
-  return note.sprint ? trackerTitle(note.sprint) : noteTitle(note.html);
+  return note.sprint ? trackerTitle(note.sprint) : linesOfNote(note)[0] ?? FALLBACK_TITLE;
 }
 
 export function newNote(now) {

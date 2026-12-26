@@ -1,6 +1,6 @@
 import { createElement } from "./dom.js";
 import { formatRowDate } from "./format.js";
-import { notePreview, noteTitleOf } from "./model.js";
+import { notePreviewOf, noteTitleOf } from "./model.js";
 import { currentSprint, sprintName } from "./board.js";
 import { formatSprintRange } from "./sprint.js";
 
@@ -39,5 +39,5 @@ function previewOf(note, now) {
     const sprint = currentSprint(note.board, new Date(now));
     return sprint ? sprintName(sprint) : "No sprints yet";
   }
-  return note.sprint ? formatSprintRange(note.sprint) : notePreview(note.html);
+  return note.sprint ? formatSprintRange(note.sprint) : notePreviewOf(note);
 }

@@ -17,7 +17,9 @@ let app;
 
 before(async () => {
   app = await newSession(APPLICATION);
-  await app.waitFor("return document.readyState === 'complete' && Boolean(window.__TAURI__)");
+  // The note count is filled in once the notes are loaded and the keys are wired; a key pressed
+  // before that is lost.
+  await app.waitFor("return Boolean(window.__TAURI__) && document.getElementById('note-count').textContent !== ''");
   await sleep(STEP_SETTLE_MS);
 });
 

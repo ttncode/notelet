@@ -2,8 +2,8 @@ import "./dom.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  EMPTY_NOTE_HTML, isEmptyNote, isExpired, newNote, noteLines, notePreview, noteText, noteTitle, orderedGroups, placeNote,
-  stepNote,
+  EMPTY_NOTE_HTML, isBlankNote, isEmptyNote, isExpired, newNote, noteLines, notePreview, notePreviewOf, noteText, noteTextOf, noteTitle,
+  noteTitleOf, orderedGroups, placeNote, stepNote,
 } from "../app/model.js";
 
 const DAY_MS = 86_400_000;
@@ -131,4 +131,30 @@ test("deleted notes expire after 30 days", () => {
 
 test("loose text after the blocks does not become the title", () => {
   assert.equal(noteTitle("<h1>Real title</h1><p>body</p>stray"), "Real title");
+});
+
+test("a note's text is parsed once, and again only for a changed note", () => {
+  const RealParser = globalThis.DOMParser;
+  let parses = 0;
+  globalThis.DOMParser = class {
+    parseFromString(...args) {
+      parses += 1;
+      return new RealParser().parseFromString(...args);
+    }
+  };
+  try {
+    const first = note({ html: "<h1>Title</h1><p>Preview</p>" });
+    assert.equal(noteTitleOf(first), "Title");
+    assert.equal(notePreviewOf(first), "Preview");
+    assert.equal(noteTextOf(first), "Title\nPreview");
+    assert.equal(isBlankNote(first), false);
+    assert.equal(parses, 1);
+
+    const changed = { ...first, html: "<h1>Renamed</h1>" };
+    assert.equal(noteTitleOf(changed), "Renamed");
+    assert.equal(notePreviewOf(changed), "No additional text");
+    assert.equal(parses, 2);
+  } finally {
+    globalThis.DOMParser = RealParser;
+  }
 });

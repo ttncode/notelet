@@ -9,7 +9,7 @@ import { createFind } from "./find.js";
 import { formatEditedDate } from "./format.js";
 import { applyShortcutTitles, matchHotkey, setCustomKeys } from "./hotkeys.js";
 import { setupLayout } from "./layout.js";
-import { EMPTY_BODY_HTML, EMPTY_NOTE_HTML, isBlankNote, isEmptyNote, isExpired, newNote, noteText, noteTitleOf, orderedGroups, placeNote, stepNote } from "./model.js";
+import { EMPTY_BODY_HTML, EMPTY_NOTE_HTML, isBlankNote, isEmptyNote, isExpired, newNote, noteText, noteTextOf, noteTitleOf, orderedGroups, placeNote, stepNote } from "./model.js";
 import { createOwnSaves, mergeNote } from "./merge.js";
 import { legacySections, normalizeSettings, sameSettings, upgradeNote } from "./sprint.js";
 import { openSprintSettings } from "./sprint-settings.js";
@@ -183,8 +183,8 @@ function visibleNotes() {
 }
 
 function searchText(note) {
-  if (!note.board) return noteText(note.html);
-  return `${boardSearchText(note.board, { statuses: state.settings.statuses, noteText })}\n${noteText(note.html)}`;
+  if (!note.board) return noteTextOf(note);
+  return `${boardSearchText(note.board, { statuses: state.settings.statuses, noteText })}\n${noteTextOf(note)}`;
 }
 
 function selectFirstVisible() {
