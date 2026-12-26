@@ -4,6 +4,10 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Fixed
+
+- Notelet opens its window again after an update, even when it had started hidden in the tray at login.
+
 ## [0.4.2] - 2026-12-21
 
 ### Fixed

@@ -2,7 +2,7 @@ pub mod storage;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -17,6 +17,7 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 const MAIN_WINDOW: &str = "main";
 const HIDDEN_ARG: &str = "--hidden";
 const AUTOSTART_OFF_MARKER: &str = "autostart-off";
+const LAST_VERSION_FILE: &str = "last-version";
 const REPOSITORY: &str = "https://github.com/ttncode/notelet";
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 // How long the page gets to write pending edits before Quit or an update goes ahead anyway.
@@ -171,6 +172,19 @@ fn run_pending(app: &AppHandle, then: &str) {
         }
         None => {}
     }
+}
+
+/// The installer reopens Notelet with the arguments it was started with, so a copy started
+/// hidden at login would come back hidden in the tray after an update. The first start of a
+/// version shows the window whatever its arguments; the version is then remembered.
+fn is_first_start_of_version(dir: &Path, version: &str) -> bool {
+    let file = dir.join(LAST_VERSION_FILE);
+    if std::fs::read_to_string(&file).is_ok_and(|seen| seen == version) {
+        return false;
+    }
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(&file, version);
+    true
 }
 
 fn show_message(app: &AppHandle, text: String) {
@@ -406,11 +420,28 @@ pub fn run() {
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 disable_browser_keys(&window);
             }
-            if !std::env::args().any(|arg| arg == HIDDEN_ARG) {
+            let version = app.package_info().version.to_string();
+            let follows_update = data_dir(&handle).is_ok_and(|dir| is_first_start_of_version(&dir, &version));
+            if follows_update || !std::env::args().any(|arg| arg == HIDDEN_ARG) {
                 show_main(&handle);
             }
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running Notelet");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_first_start_of_a_version_shows_the_window() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("not-created-yet");
+        assert!(is_first_start_of_version(&data, "0.4.3"));
+        assert!(!is_first_start_of_version(&data, "0.4.3"));
+        assert!(is_first_start_of_version(&data, "0.4.4"));
+        assert!(!is_first_start_of_version(&data, "0.4.4"));
+    }
 }
