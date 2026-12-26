@@ -2,7 +2,7 @@ pub mod storage;
 
 use serde::Serialize;
 use serde_json::{Map, Value};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -17,6 +17,7 @@ use tauri_plugin_window_state::{AppHandleExt, StateFlags};
 const MAIN_WINDOW: &str = "main";
 const HIDDEN_ARG: &str = "--hidden";
 const AUTOSTART_OFF_MARKER: &str = "autostart-off";
+const SHOW_AFTER_UPDATE_MARKER: &str = "show-after-update";
 const REPOSITORY: &str = "https://github.com/ttncode/notelet";
 const CHECK_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 // How long the page gets to write pending edits before Quit or an update goes ahead anyway.
@@ -164,13 +165,35 @@ fn run_pending(app: &AppHandle, then: &str) {
         }
         Some(Pending::Update(update, bytes)) => {
             let _ = app.save_window_state(window_state_flags());
+            let dir = data_dir(app).ok();
+            if let Some(dir) = &dir {
+                mark_show_after_update(dir);
+            }
             match update.install(bytes) {
                 Ok(()) => app.restart(),
-                Err(error) => show_message(app, format!("Couldn't install the update: {error}")),
+                Err(error) => {
+                    if let Some(dir) = &dir {
+                        take_show_after_update(dir);
+                    }
+                    show_message(app, format!("Couldn't install the update: {error}"));
+                }
             }
         }
         None => {}
     }
+}
+
+/// The installer reopens Notelet with the arguments it was started with, so a copy started
+/// hidden at login would come back hidden in the tray. The marker makes the next start show
+/// the window whatever its arguments.
+fn mark_show_after_update(dir: &Path) {
+    let _ = std::fs::create_dir_all(dir);
+    let _ = std::fs::write(dir.join(SHOW_AFTER_UPDATE_MARKER), b"");
+}
+
+/// Whether this start follows an update; the marker is used up.
+fn take_show_after_update(dir: &Path) -> bool {
+    std::fs::remove_file(dir.join(SHOW_AFTER_UPDATE_MARKER)).is_ok()
 }
 
 fn show_message(app: &AppHandle, text: String) {
@@ -406,11 +429,27 @@ pub fn run() {
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 disable_browser_keys(&window);
             }
-            if !std::env::args().any(|arg| arg == HIDDEN_ARG) {
+            let follows_update = data_dir(&handle).is_ok_and(|dir| take_show_after_update(&dir));
+            if follows_update || !std::env::args().any(|arg| arg == HIDDEN_ARG) {
                 show_main(&handle);
             }
             Ok(())
         })
         .run(tauri::generate_context!())
         .expect("error while running Notelet");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_start_after_an_update_shows_the_window_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path().join("not-created-yet");
+        assert!(!take_show_after_update(&data));
+        mark_show_after_update(&data);
+        assert!(take_show_after_update(&data));
+        assert!(!take_show_after_update(&data));
+    }
 }
