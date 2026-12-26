@@ -4,6 +4,11 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+- Typing and searching stay fast with many notes: each note's text is read once instead of on every keystroke.
+- The notes file is no longer rewritten when nothing changed, such as after scrolling back to the same place.
+
 ## [0.4.2] - 2026-12-21
 
 ### Fixed

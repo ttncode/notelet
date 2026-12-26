@@ -74,6 +74,28 @@ test("a failed write rejects that call and the next write still saves", async ()
   assert.deepEqual(backend.saves.at(-1), { a: 1, b: 2 });
 });
 
+test("a write that changes nothing does not save the file again", async () => {
+  const backend = fakeBackend();
+  const area = createFileArea(backend.invoke);
+  const changes = [];
+  area.onChanged.addListener((change) => changes.push(change));
+  await area.set({ ui: { scrollTop: 10 } });
+  await area.set({ ui: { scrollTop: 10 } });
+  await area.remove(["missing"]);
+  assert.equal(backend.saves.length, 1);
+  assert.equal(changes.length, 1);
+});
+
+test("repeating a write that failed saves it, though the map already holds it", async () => {
+  const backend = fakeBackend();
+  const area = createFileArea(backend.invoke);
+  backend.failOnce();
+  await assert.rejects(area.set({ a: 1 }), /disk full/);
+  await area.set({ a: 1 });
+  assert.deepEqual(backend.saves, [{ a: 1 }]);
+  assert.equal(area.isSaved(), true);
+});
+
 test("recovery reports what the load found", async () => {
   const area = createFileArea(fakeBackend({}, { recovered: "backup" }).invoke);
   assert.deepEqual(await area.recovery(), { recovered: "backup", damagedPath: null });
