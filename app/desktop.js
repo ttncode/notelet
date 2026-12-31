@@ -26,7 +26,8 @@ export function createFileArea(invoke) {
       // A failed write left the file behind the map, so this one still has to run.
       if (lastWriteSucceeded) return;
     }
-    const snapshot = structuredClone(data);
+    // A shallow copy is enough: values in the map are replaced, never changed.
+    const snapshot = { ...data };
     const done = writes.then(() => invoke("storage_save", { data: snapshot }));
     writes = done.then(() => { lastWriteSucceeded = true; }, () => { lastWriteSucceeded = false; });
     await done;

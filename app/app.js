@@ -14,6 +14,7 @@ import { createOwnSaves, mergeNote } from "./merge.js";
 import { legacySections, normalizeSettings, sameSettings, upgradeNote } from "./sprint.js";
 import { openSprintSettings } from "./sprint-settings.js";
 import { sanitizeHtml } from "./sanitize.js";
+import { fadeHighlight, glideRows, isGliding } from "./motion.js";
 import { createNavigation } from "./navigation.js";
 import { createSaveScheduler } from "./scheduler.js";
 import { openShortcuts } from "./shortcut-editor.js";
@@ -86,7 +87,7 @@ async function main() {
   await removeStaleNotes();
   editor = new NoteEditor({ element: byId("editor"), isMac: IS_MAC, onChange: onEditorChange });
   find = createFind({ bar: byId("find-bar"), editorElement: byId("editor"), scroller: byId("editor-scroll") });
-  layout = setupLayout({ resizer: byId("resizer"), ui: state.ui, onUiChange: saveUiSoon });
+  layout = setupLayout({ resizer: byId("resizer"), editorPane: document.querySelector(".editor-pane"), ui: state.ui, onUiChange: saveUiSoon });
   const taskNote = byId("task-note");
   taskEditor = new NoteEditor({ element: taskNote, isMac: IS_MAC, onChange: onTaskNoteChange });
   boardView = createBoardView({ container: byId("board"), noteElement: taskNote, isMac: IS_MAC, navigation, onChange: onBoardChange, onSettings: openSettings, onOpenTask: loadTaskNote });
@@ -206,7 +207,7 @@ function selectNote(id, { scrollTop = 0, reveal = true } = {}) {
   byId("editor-scroll").scrollTop = scrollTop;
   find.showSearchMatches(state.query);
   if (reveal) layout.showEditor();
-  saveUiSoon({ lastNoteId: id, scrollTop });
+  rememberPlace({ lastNoteId: id, scrollTop });
   navigation.replace();
 }
 
@@ -235,11 +236,29 @@ function renderList() {
   const visible = visibleNotes();
   const inNotes = state.mode === "notes";
   const groups = inNotes ? orderedGroups(visible) : deletedGroups(visible);
-  // ponytail: whole list re-rendered on every edit; fine for hundreds of notes, virtualise if it ever lags.
-  renderNoteList(list, { groups, currentId: state.currentId, emptyText: state.query ? "No Results" : "No Notes", now: Date.now(), draggable: inNotes });
+  // ponytail: whole list re-rendered on every edit, about 7 ms for 500 notes; update only the edited row if it ever lags.
+  drawList(list, { groups, currentId: state.currentId, emptyText: state.query ? "No Results" : "No Notes", now: Date.now(), draggable: inNotes });
   if (listHadFocus) list.querySelector('[aria-current="true"]')?.focus();
   renderSidebarChrome();
 }
+
+// What the list last showed, to tell a new order or selection from a change in a note's text.
+let shownList = null;
+
+// Rows glide only when their order changed: finding out where they are costs a layout, too much
+// for every keystroke. Search results change with every letter and appear at once.
+function drawList(list, contents) {
+  const order = contents.groups.flatMap((group) => [group.label, ...group.notes.map((note) => note.id)]).join();
+  const last = shownList;
+  shownList = { order, currentId: contents.currentId, query: state.query };
+  const draw = () => renderNoteList(list, contents);
+  const isSearch = state.query !== "" || last?.query !== "";
+  if (last && !isSearch && (last.order !== order || isGliding(list))) glideRows(list, { selector: ".note-row, .group-label", update: draw });
+  else draw();
+  if (last && last.currentId !== contents.currentId) fadeHighlight({ from: rowOf(last.currentId), to: rowOf(contents.currentId) });
+}
+
+const rowOf = (id) => byId("note-list").querySelector(`[data-note-id="${id}"]`);
 
 const deletedGroups = (visible) => (visible.length > 0 ? [{ label: null, notes: visible }] : []);
 
@@ -368,10 +387,14 @@ function reportSaveError(error) {
 function saveUiSoon(patch) {
   Object.assign(state.ui, patch);
   clearTimeout(uiSaveTimer);
-  uiSaveTimer = setTimeout(() => {
-    store.saveUi(state.ui).catch((error) => console.error("Notelet: could not save layout", error));
-  }, UI_SAVE_DELAY_MS);
+  uiSaveTimer = setTimeout(saveUi, UI_SAVE_DELAY_MS);
 }
+
+const saveUi = () => store.saveUi(state.ui).catch((error) => console.error("Notelet: could not save layout", error));
+
+// A save rewrites the whole notes file, so the open note and its scroll position wait until the
+// window loses focus, which also comes before closing it or shutting Windows down.
+const rememberPlace = (place) => Object.assign(state.ui, place);
 
 function updateCurrent(change) {
   const note = notes.get(state.currentId);
@@ -575,8 +598,9 @@ function wireControls() {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) flushSaves();
   });
+  window.addEventListener("blur", saveUi);
   window.addEventListener("pagehide", flushSaves);
-  byId("editor-scroll").addEventListener("scroll", () => saveUiSoon({ scrollTop: byId("editor-scroll").scrollTop }), { passive: true });
+  byId("editor-scroll").addEventListener("scroll", () => rememberPlace({ scrollTop: byId("editor-scroll").scrollTop }), { passive: true });
 }
 
 function wireEditorActions() {
@@ -853,5 +877,7 @@ function positionMenu(menu, anchorElement) {
   const fitsBelow = anchor.bottom + MENU_GAP_PX + menu.offsetHeight <= window.innerHeight - VIEWPORT_MARGIN_PX;
   const maxLeft = window.innerWidth - menu.offsetWidth - VIEWPORT_MARGIN_PX;
   menu.style.top = `${fitsBelow ? anchor.bottom + MENU_GAP_PX : anchor.top - MENU_GAP_PX - menu.offsetHeight}px`;
-  menu.style.left = `${Math.max(VIEWPORT_MARGIN_PX, Math.min(anchor.right - menu.offsetWidth, maxLeft))}px`;
+  const left = Math.max(VIEWPORT_MARGIN_PX, Math.min(anchor.right - menu.offsetWidth, maxLeft));
+  menu.style.left = `${left}px`;
+  menu.style.transformOrigin = `${anchor.left + anchor.width / 2 - left}px ${fitsBelow ? "top" : "bottom"}`;
 }

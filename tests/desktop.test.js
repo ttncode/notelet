@@ -45,6 +45,14 @@ test("writes run one after another and each saves the whole map", async () => {
   assert.deepEqual(changes, [{ a: { oldValue: undefined, newValue: 1 } }, { b: { oldValue: undefined, newValue: 2 } }]);
 });
 
+test("a write waiting its turn saves the map as it was, not a later change to the same key", async () => {
+  const backend = fakeBackend({ a: { x: 0 } });
+  const area = createFileArea(backend.invoke);
+  await area.get(null);
+  await Promise.all([area.set({ a: { x: 1 } }), area.set({ a: { x: 2 } }), area.remove(["a"])]);
+  assert.deepEqual(backend.saves, [{ a: { x: 1 } }, { a: { x: 2 } }, {}]);
+});
+
 test("removing a key saves the map without it and reports no newValue", async () => {
   const backend = fakeBackend({ a: 1, b: 2 });
   const area = createFileArea(backend.invoke);

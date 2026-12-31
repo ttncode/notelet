@@ -64,7 +64,8 @@ fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
     app.path().app_data_dir().map_err(|error| error.to_string())
 }
 
-#[tauri::command]
+// Reading and writing the file stay off the main thread, where a slow disk would freeze the window.
+#[tauri::command(async)]
 fn storage_load(app: AppHandle, state: State<AppState>) -> Result<LoadResponse, String> {
     let _guard = state.storage_lock.lock().map_err(|error| error.to_string())?;
     let loaded = storage::load(&data_dir(&app)?).map_err(|error| error.to_string())?;
@@ -75,7 +76,7 @@ fn storage_load(app: AppHandle, state: State<AppState>) -> Result<LoadResponse, 
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn storage_save(app: AppHandle, state: State<AppState>, data: Map<String, Value>) -> Result<(), String> {
     let _guard = state.storage_lock.lock().map_err(|error| error.to_string())?;
     storage::save(&data_dir(&app)?, &data).map_err(|error| error.to_string())
@@ -114,6 +115,8 @@ fn window_state_flags() -> StateFlags {
 
 fn show_main(app: &AppHandle) {
     let Some(window) = app.get_webview_window(MAIN_WINDOW) else { return };
+    #[cfg(windows)]
+    set_low_memory(&window, false);
     let _ = window.unminimize();
     let _ = window.show();
     let _ = window.set_focus();
@@ -123,6 +126,8 @@ fn hide_main(app: &AppHandle) {
     let _ = app.save_window_state(window_state_flags());
     if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
         let _ = window.hide();
+        #[cfg(windows)]
+        set_low_memory(&window, true);
     }
 }
 
@@ -158,6 +163,8 @@ fn run_pending(app: &AppHandle, then: &str) {
         }
         slot.take()
     };
+    // Exiting or installing ends the process, so a save still being written finishes first.
+    let _guard = state.storage_lock.lock();
     match pending {
         Some(Pending::Quit) => {
             let _ = app.save_window_state(window_state_flags());
@@ -387,6 +394,24 @@ fn disable_browser_keys(window: &WebviewWindow) {
     });
 }
 
+/// Lets WebView2 give memory back while Notelet waits in the tray. The page keeps running, which
+/// Quit and updates need for its last save; suspending it would stop that.
+#[cfg(windows)]
+fn set_low_memory(window: &WebviewWindow, low: bool) {
+    let _ = window.with_webview(move |webview| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        };
+        use windows_core::Interface;
+        let Ok(core) = webview.controller().CoreWebView2() else { return };
+        // Older WebView2 runtimes do not have it.
+        if let Ok(core) = core.cast::<ICoreWebView2_19>() {
+            let level = if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+            let _ = core.SetMemoryUsageTargetLevel(level);
+        }
+    });
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -416,13 +441,17 @@ pub fn run() {
             let autostart_on = apply_autostart_choice(&handle);
             build_tray(&handle, autostart_on)?;
             watch_for_updates(&handle);
+            let version = app.package_info().version.to_string();
+            let follows_update = data_dir(&handle).is_ok_and(|dir| is_first_start_of_version(&dir, &version));
+            let starts_hidden = !follows_update && std::env::args().any(|arg| arg == HIDDEN_ARG);
             #[cfg(windows)]
             if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
                 disable_browser_keys(&window);
+                if starts_hidden {
+                    set_low_memory(&window, true);
+                }
             }
-            let version = app.package_info().version.to_string();
-            let follows_update = data_dir(&handle).is_ok_and(|dir| is_first_start_of_version(&dir, &version));
-            if follows_update || !std::env::args().any(|arg| arg == HIDDEN_ARG) {
+            if !starts_hidden {
                 show_main(&handle);
             }
             Ok(())
