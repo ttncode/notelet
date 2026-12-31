@@ -4,6 +4,8 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
 ### Changed
 
 - Everything moves on springs: menus grow out of their button, sheets rise and settle, the notes list slides away and back, and buttons give way when pressed. A menu, sheet or the notes list reversed halfway turns around where it is. Nothing moves when Windows is set to show no animations.
@@ -120,7 +122,8 @@ First release of Notelet for Windows.
 - Export and Import of every note, sprint, setting and shortcut as one backup file.
 - Tray menu: the version, Open Notelet, Check for updates, Start with Windows, Help (What's new, Report a bug) and Quit Notelet. Notelet also checks for updates once a day and shows **Restart to update** when one is ready.
 
-[Unreleased]: https://github.com/ttncode/notelet/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/ttncode/notelet/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/ttncode/notelet/compare/v0.4.3...v0.5.0
 [0.4.3]: https://github.com/ttncode/notelet/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/ttncode/notelet/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/ttncode/notelet/compare/v0.4.0...v0.4.1
