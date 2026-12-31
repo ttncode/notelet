@@ -1,8 +1,10 @@
+import { slideSideways } from "./motion.js";
+
 const MIN_SIDEBAR_PX = 200;
 const MAX_SIDEBAR_PX = 480;
 const KEYBOARD_STEP_PX = 16;
 
-export function setupLayout({ resizer, ui, onUiChange }) {
+export function setupLayout({ resizer, editorPane, ui, onUiChange }) {
   const resize = (width) => {
     applySidebarWidth(width);
     onUiChange({ sidebarWidth: width });
@@ -10,7 +12,10 @@ export function setupLayout({ resizer, ui, onUiChange }) {
   applySidebarWidth(ui.sidebarWidth);
   document.body.classList.toggle("sidebar-hidden", ui.sidebarHidden);
   wireResizer(resizer, resize);
-  const toggleSidebar = () => onUiChange({ sidebarHidden: document.body.classList.toggle("sidebar-hidden") });
+  const toggleSidebar = () => {
+    document.body.classList.add("sidebar-slides");
+    slideSideways(editorPane, () => onUiChange({ sidebarHidden: document.body.classList.toggle("sidebar-hidden") }));
+  };
   return {
     toggleSidebar,
     showEditor: () => document.body.classList.add("show-editor"),

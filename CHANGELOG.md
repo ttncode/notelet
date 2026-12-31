@@ -4,6 +4,15 @@ All notable changes to Notelet are documented here. The format follows [Keep a C
 
 ## [Unreleased]
 
+### Changed
+
+- Everything moves on springs: menus grow out of their button, sheets rise and settle, the notes list slides away and back, and buttons give way when pressed. A menu, sheet or the notes list reversed halfway turns around where it is. Nothing moves when Windows is set to show no animations.
+- Notes and tasks glide to their new place when they are pinned, moved, added or deleted.
+- Typing, searching and opening a note are several times faster, most of all with hundreds of notes.
+- Scrolling no longer rewrites the notes file. The open note and its scroll position are saved when Notelet loses focus.
+- Saving no longer holds up the window when the disk is slow.
+- Notelet asks Windows to use less memory for it while it waits in the tray.
+
 ## [0.4.3] - 2026-12-26
 
 ### Changed

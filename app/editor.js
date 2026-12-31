@@ -15,6 +15,7 @@ import {
 } from "./lists.js";
 import { createMatchSelection } from "./match-selection.js";
 import { EMPTY_NOTE_HTML } from "./model.js";
+import { popCheck } from "./motion.js";
 import { linkableUrl, normalizeLineBreaks, plainTextToHtml, sanitizeHtml, sanitizePastedHtml } from "./sanitize.js";
 import {
   caretBlock, caretElement, caretOffset, isCaretAtEndOf, placeCaret, placeCaretAfter, placeCaretAtEnd, placeCaretAtStart, restoreSelection, saveSelection, setCaretOffset,
@@ -935,7 +936,10 @@ function applyListKind(list, kind) {
 const isChecked = (item) => item.getAttribute("data-checked") === "true";
 
 function setChecked(items, checked) {
-  for (const item of items) item.setAttribute("data-checked", String(checked));
+  for (const item of items) {
+    item.setAttribute("data-checked", String(checked));
+    popCheck(item);
+  }
 }
 
 // The text inside range, each part split off into its own text node so it can change alone.

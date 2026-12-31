@@ -6,6 +6,7 @@ import {
 import { createElement } from "./dom.js";
 import { formatMonth } from "./format.js";
 import { applyShortcutTitles } from "./hotkeys.js";
+import { glideRows } from "./motion.js";
 import { formatShortDate, parsePoints } from "./sprint.js";
 
 const DONUT_RADIUS = 15.9155;
@@ -24,6 +25,8 @@ export function createBoardView({ container, noteElement, isMac, navigation, onC
   let context = null;
   let view = { screen: "list", listId: null, taskId: null, adding: false };
   let stale = false;
+  // Tasks glide to a new place within one list; going to another screen has its own slide.
+  let shownPlace = null;
   // whenIdle: a change from another window waits while a field here is being edited, so the
   // caret stays put; the data is taken at once so the next edit builds on it.
   const render = (next = context, { focus = activeKey(container), whenIdle = false } = {}) => {
@@ -32,10 +35,17 @@ export function createBoardView({ container, noteElement, isMac, navigation, onC
     stale = whenIdle && sameBoard && container.contains(document.activeElement);
     if (stale) return;
     container.hidden = next === null;
-    if (next === null) return container.replaceChildren();
+    if (next === null) {
+      shownPlace = null;
+      return container.replaceChildren();
+    }
     view = resolveView(next, view);
     container.dataset.screen = view.screen;
-    container.replaceChildren(...buildScreen(next, view, noteElement));
+    const draw = () => container.replaceChildren(...buildScreen(next, view, noteElement));
+    const place = `${view.screen} ${view.listId}`;
+    if (place === shownPlace) glideRows(container, { selector: ".task-row, .board-add, .task-new", update: draw });
+    else draw();
+    shownPlace = place;
     applyShortcutTitles(container, isMac);
     restoreFocus(container, focus);
   };
